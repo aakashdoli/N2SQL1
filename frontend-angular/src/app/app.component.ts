@@ -37,7 +37,9 @@ export class AppComponent implements OnInit {
   question = '';
   loading = signal(false);
   uploading = signal(false);
+  uploadingDb = signal(false);
   uploadNotice = signal<string | null>(null);
+  dbUploadNotice = signal<string | null>(null);
   status = signal<BackendStatus | null>(null);
   statusError = signal<string | null>(null);
   messages = signal<ChatMessage[]>([]);
@@ -95,6 +97,47 @@ export class AppComponent implements OnInit {
     this.api.deletePdf(this.pythonApiUrl, sourceName).subscribe({
       next: () => {
         this.uploadNotice.set(`Removed ${sourceName}`);
+        this.messages.set([]);
+        this.refreshStatus();
+      },
+    });
+  }
+
+  onDatabaseSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const stem = file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_]/g, '_');
+    const safeTable = /^[A-Za-z_]/.test(stem) ? stem.slice(0, 64) : `data_${stem.slice(0, 58)}`;
+
+    this.uploadingDb.set(true);
+    this.dbUploadNotice.set(null);
+    this.api.uploadDatabase(this.pythonApiUrl, file, safeTable).subscribe({
+      next: (res) => {
+        const rowsInfo =
+          typeof res.rows_loaded === 'number' ? ` (${res.rows_loaded.toLocaleString()} rows)` : '';
+        this.dbUploadNotice.set(
+          `Loaded ${res.database} — ${res.tables.length} table${res.tables.length === 1 ? '' : 's'}${rowsInfo}`,
+        );
+        this.messages.set([]);
+        this.uploadingDb.set(false);
+        this.refreshStatus();
+        input.value = '';
+      },
+      error: (err) => {
+        this.dbUploadNotice.set(
+          `DB upload failed: ${err?.error?.detail || err?.message || 'Unknown error'}`,
+        );
+        this.uploadingDb.set(false);
+      },
+    });
+  }
+
+  removeDatabase(): void {
+    this.api.deleteDatabase(this.pythonApiUrl).subscribe({
+      next: () => {
+        this.dbUploadNotice.set('Database unloaded');
         this.messages.set([]);
         this.refreshStatus();
       },

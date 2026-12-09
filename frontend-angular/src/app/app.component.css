@@ -164,6 +164,11 @@
   background: rgba(99, 102, 241, 0.14);
   border-color: rgba(99, 102, 241, 0.45);
   color: #c7d2fe;
+  gap: 0.35rem;
+}
+
+.pill-x-sql {
+  color: #c7d2fe;
 }
 
 .pill-doc {

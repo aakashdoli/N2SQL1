@@ -34,7 +34,21 @@
     </div>
 
     <div class="section">
-      <label class="label">Upload PDF to N2SQL</label>
+      <label class="label">Upload Database (CSV or SQLite)</label>
+      <label class="upload-btn upload-btn-sql">
+        <span>{{ uploadingDb() ? 'Loading DB...' : 'Choose CSV / SQLite DB' }}</span>
+        <input
+          type="file"
+          accept=".csv,.db,.sqlite,.sqlite3"
+          (change)="onDatabaseSelected($event)"
+          hidden
+        />
+      </label>
+      @if (dbUploadNotice()) {
+        <div class="notice">{{ dbUploadNotice() }}</div>
+      }
+
+      <label class="label">Upload PDF Document</label>
       <label class="upload-btn">
         <span>{{ uploading() ? 'Indexing...' : 'Choose PDF file' }}</span>
         <input type="file" accept=".pdf" (change)="onPdfSelected($event)" hidden />
@@ -86,7 +100,19 @@
       <div class="pills">
         @if (status(); as s) {
           @if (s.database) {
-            <span class="pill pill-sql">SQL · {{ s.database }} ({{ s.tables.length }} tables)</span>
+            <span class="pill pill-sql">
+              SQL · {{ s.database }} ({{ s.tables.length }} table{{ s.tables.length === 1 ? '' : 's' }})
+              <button
+                type="button"
+                class="pill-x pill-x-sql"
+                title="Remove database"
+                (click)="removeDatabase()"
+              >
+                ×
+              </button>
+            </span>
+          } @else {
+            <span class="pill pill-muted">No database uploaded</span>
           }
           @if (s.documents.length > 0) {
             @for (doc of s.documents; track doc.source) {

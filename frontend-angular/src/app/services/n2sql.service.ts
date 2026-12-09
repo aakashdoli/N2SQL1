@@ -46,4 +46,26 @@ export class N2sqlService {
       `${base}/api/documents/${encodeURIComponent(sourceName)}`,
     );
   }
+
+  uploadDatabase(
+    apiBaseUrl: string,
+    file: File,
+    tableName?: string,
+  ): Observable<{ database: string; tables: string[]; rows_loaded?: number }> {
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (tableName) {
+      form.append('table_name', tableName);
+    }
+    return this.http.post<{ database: string; tables: string[]; rows_loaded?: number }>(
+      `${base}/api/database/upload`,
+      form,
+    );
+  }
+
+  deleteDatabase(apiBaseUrl: string): Observable<{ database: null; tables: string[] }> {
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    return this.http.delete<{ database: null; tables: string[] }>(`${base}/api/database`);
+  }
 }

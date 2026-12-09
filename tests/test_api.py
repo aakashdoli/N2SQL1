@@ -92,3 +92,21 @@ def test_upload_pdf_and_query_document(api_client, tmp_path):
     rm = client.delete("/api/documents/new_doc.pdf")
     assert rm.status_code == 200
     assert rm.json()["chunks_removed"] >= 8
+
+
+def test_upload_csv_and_delete_database(api_client):
+    client, _ = api_client
+    csv_bytes = b"item,price\nBurger,8.5\nFries,3.5\n"
+    up = client.post(
+        "/api/database/upload",
+        files={"file": ("menu.csv", csv_bytes, "text/csv")},
+        data={"table_name": "menu"},
+    )
+    assert up.status_code == 200
+    assert up.json()["tables"] == ["menu"]
+    assert up.json()["rows_loaded"] == 2
+
+    rm = client.delete("/api/database")
+    assert rm.status_code == 200
+    assert rm.json()["database"] is None
+    assert client.get("/health").json()["database"] is None
