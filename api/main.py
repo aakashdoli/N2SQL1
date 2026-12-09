@@ -91,25 +91,34 @@ class QueryResponse(BaseModel):
 class N2SQLService:
     """Holds active SQLite database, Schema RAG index, and Document RAG store."""
 
-    def __init__(self, *, load_default_db: bool = True) -> None:
+    def __init__(self, *, load_default_db: bool | None = None) -> None:
         self.db_path: str | None = None
         self.db_label: str = ""
         self.schema_rag = SchemaRAG(persist_dir=None)
         self.doc_rag = DocumentRAG(persist_dir=None, collection_prefix="api_documents")
         self._override_client: Any | None = None
 
-        if load_default_db:
-            custom_db = os.getenv("N2SQL_DB_PATH")
-            if custom_db and Path(custom_db).is_file():
-                self.set_database(custom_db, label=Path(custom_db).name)
-            elif os.getenv("N2SQL_LOAD_DEMO", "true").lower() == "true":
-                if not ENTERPRISE_DB_FILE.exists():
-                    seed_enterprise(ENTERPRISE_DB_FILE)
-                self.set_database(
-                    str(ENTERPRISE_DB_FILE),
-                    label="enterprise.db",
-                    descriptions=TABLE_DESCRIPTIONS,
-                )
+        should_load_demo = (
+            load_default_db
+            if load_default_db is not None
+            else os.getenv("N2SQL_LOAD_DEMO", "false").lower() == "true"
+        )
+        custom_db = os.getenv("N2SQL_DB_PATH")
+        if custom_db and Path(custom_db).is_file():
+            self.set_database(custom_db, label=Path(custom_db).name)
+        elif should_load_demo:
+            if not ENTERPRISE_DB_FILE.exists():
+                seed_enterprise(ENTERPRISE_DB_FILE)
+            self.set_database(
+                str(ENTERPRISE_DB_FILE),
+                label="enterprise.db",
+                descriptions=TABLE_DESCRIPTIONS,
+            )
+
+    def clear_database(self) -> None:
+        self.db_path = None
+        self.db_label = ""
+        self.schema_rag = SchemaRAG(persist_dir=None)
 
     def set_database(
         self,
@@ -321,7 +330,7 @@ class N2SQLService:
 # ---------------------------------------------------------------------------
 # FastAPI App Factory
 # ---------------------------------------------------------------------------
-def create_app(*, load_default_db: bool = True) -> FastAPI:
+def create_app(*, load_default_db: bool | None = None) -> FastAPI:
     app = FastAPI(
         title="N2SQL API",
         description="Text-to-SQL (Schema RAG) & PDF Document RAG REST API",
@@ -392,6 +401,11 @@ def create_app(*, load_default_db: bool = True) -> FastAPI:
     def delete_document(source_name: str) -> dict[str, Any]:
         removed = service.doc_rag.remove_document(Path(source_name).name)
         return {"source": Path(source_name).name, "chunks_removed": removed}
+
+    @app.delete("/api/database")
+    def delete_database() -> dict[str, Any]:
+        service.clear_database()
+        return {"database": None, "tables": []}
 
     @app.post("/api/database/upload")
     async def upload_database(
