@@ -76,7 +76,19 @@ def test_upload_pdf_and_query_document(api_client, tmp_path):
     assert data["citations"][0]["source"] == "test_policy.pdf"
     assert data["citations"][0]["page"] == 2
 
+    # Uploading a second PDF with default replace=True clears the previous document
+    pdf_path2 = seed_handbook_pdf(tmp_path / "new_doc.pdf")
+    with open(pdf_path2, "rb") as f:
+        up2 = client.post(
+            "/api/documents/upload",
+            files={"file": ("new_doc.pdf", f, "application/pdf")},
+        )
+    assert up2.status_code == 200
+    assert up2.json()["replaced_previous"] is True
+    docs = client.get("/api/documents").json()["documents"]
+    assert [d["source"] for d in docs] == ["new_doc.pdf"]
+
     # Delete document
-    rm = client.delete("/api/documents/test_policy.pdf")
+    rm = client.delete("/api/documents/new_doc.pdf")
     assert rm.status_code == 200
     assert rm.json()["chunks_removed"] >= 8

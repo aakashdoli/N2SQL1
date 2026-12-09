@@ -362,7 +362,10 @@ def create_app(*, load_default_db: bool = True) -> FastAPI:
         return {"documents": service.doc_rag.list_documents()}
 
     @app.post("/api/documents/upload")
-    async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
+    async def upload_document(
+        file: UploadFile = File(...),
+        replace: bool = Form(default=True),
+    ) -> dict[str, Any]:
         filename = Path(file.filename or "document.pdf").name
         if not filename.lower().endswith(".pdf"):
             raise HTTPException(status_code=400, detail="Only PDF files are supported.")
@@ -375,13 +378,15 @@ def create_app(*, load_default_db: bool = True) -> FastAPI:
             tmp_path = tmp.name
 
         try:
+            if replace:
+                service.doc_rag.clear()
             chunks = service.doc_rag.index_pdf(tmp_path, source_name=filename, force=True)
         except Exception as err:
             raise HTTPException(status_code=400, detail=f"Failed to parse PDF: {err}") from err
         finally:
             Path(tmp_path).unlink(missing_ok=True)
 
-        return {"source": filename, "chunks_indexed": chunks}
+        return {"source": filename, "chunks_indexed": chunks, "replaced_previous": replace}
 
     @app.delete("/api/documents/{source_name}")
     def delete_document(source_name: str) -> dict[str, Any]:

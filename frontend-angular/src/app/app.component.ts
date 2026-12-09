@@ -45,7 +45,13 @@ export class AppComponent implements OnInit {
   private nextId = 1;
 
   ngOnInit(): void {
+    this.apiKey = sessionStorage.getItem('n2sql_gemini_key') || '';
     this.refreshStatus();
+  }
+
+  onApiKeyChange(value: string): void {
+    this.apiKey = value;
+    sessionStorage.setItem('n2sql_gemini_key', value);
   }
 
   refreshStatus(): void {
@@ -66,11 +72,12 @@ export class AppComponent implements OnInit {
 
     this.uploading.set(true);
     this.uploadNotice.set(null);
-    this.api.uploadPdf(this.pythonApiUrl, file).subscribe({
+    this.api.uploadPdf(this.pythonApiUrl, file, true).subscribe({
       next: (res) => {
         this.uploadNotice.set(
-          `Indexed ${res.source} (${res.chunks_indexed} chunk${res.chunks_indexed === 1 ? '' : 's'})`,
+          `Loaded ${res.source} (${res.chunks_indexed} chunk${res.chunks_indexed === 1 ? '' : 's'}) — old document cache cleared`,
         );
+        this.messages.set([]);
         this.uploading.set(false);
         this.refreshStatus();
         input.value = '';
@@ -80,6 +87,16 @@ export class AppComponent implements OnInit {
           `Upload failed: ${err?.error?.detail || err?.message || 'Unknown error'}`,
         );
         this.uploading.set(false);
+      },
+    });
+  }
+
+  removePdf(sourceName: string): void {
+    this.api.deletePdf(this.pythonApiUrl, sourceName).subscribe({
+      next: () => {
+        this.uploadNotice.set(`Removed ${sourceName}`);
+        this.messages.set([]);
+        this.refreshStatus();
       },
     });
   }
