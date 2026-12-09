@@ -38,7 +38,6 @@ from src.rag.doc_rag import DocumentRAG
 from src.rag.embeddings import get_embedding_function
 from src.rag.schema_rag import SchemaRAG, estimate_tokens
 from src.router import RouteDecision, route_question
-from src.seed_enterprise import ENTERPRISE_DB_FILE, TABLE_DESCRIPTIONS, seed_enterprise
 
 load_dotenv()
 
@@ -259,20 +258,15 @@ def get_schema_rag(
 ) -> SchemaRAG:
     """Create and cache an in-memory ChromaDB SchemaRAG index for the active database."""
     del mtime, api_key_hash
-    desc_map = (
-        TABLE_DESCRIPTIONS
-        if Path(db_path).resolve() == ENTERPRISE_DB_FILE.resolve()
-        else None
-    )
     try:
         ef = get_embedding_function(embedding_mode, api_key=api_key or None)
         rag = SchemaRAG(persist_dir=None, embedding_function=ef)
-        rag.index_database(db_path, table_descriptions=desc_map)
+        rag.index_database(db_path)
         return rag
     except Exception:
         ef = get_embedding_function("local")
         rag = SchemaRAG(persist_dir=None, embedding_function=ef)
-        rag.index_database(db_path, table_descriptions=desc_map)
+        rag.index_database(db_path)
         return rag
 
 
@@ -457,53 +451,29 @@ with st.sidebar:
     )
 
     st.divider()
-    st.markdown("##### Data Sources")
 
-    db_source = st.selectbox(
-        "SQL Database",
-        options=[
-            "None (PDFs only)",
-            "Enterprise Demo (10 tables)",
-            "McDonald's Survey Demo",
-            "Upload CSV",
-            "Upload SQLite DB",
-        ],
-        index=1,
+    uploaded_sql = st.file_uploader(
+        "Upload Database (CSV or SQLite)",
+        type=["csv", "db", "sqlite", "sqlite3"],
+        help="Upload a CSV file or SQLite .db file to query with SQL.",
     )
 
     active_db_path: str | None = None
+    active_db_label: str = ""
 
-    if db_source == "Enterprise Demo (10 tables)":
-        if not ENTERPRISE_DB_FILE.exists():
-            with st.spinner("Initializing enterprise demo database..."):
-                seed_enterprise(ENTERPRISE_DB_FILE)
-        active_db_path = str(ENTERPRISE_DB_FILE)
-
-    elif db_source == "McDonald's Survey Demo":
-        demo_db = DB_DIR / "demo.db"
-        if not demo_db.exists():
-            csv_path = Path(__file__).parent / "data" / "mcdonalds.csv"
-            if csv_path.exists():
-                from src.seed_db import seed
-
-                with st.spinner("Initializing demo database..."):
-                    seed()
-        if demo_db.exists():
-            active_db_path = str(demo_db)
-
-    elif db_source == "Upload CSV":
-        uploaded_csv = st.file_uploader("CSV file", type=["csv"], label_visibility="collapsed")
-        raw_table_name = st.text_input("Table name", value="data")
-        if uploaded_csv and raw_table_name:
+    if uploaded_sql is not None:
+        ext = Path(uploaded_sql.name).suffix.lower()
+        payload = uploaded_sql.getvalue()
+        if ext == ".csv":
+            default_tbl = Path(uploaded_sql.name).stem.replace(" ", "_").replace("-", "_")
+            raw_table_name = st.text_input("Table name", value=default_tbl or "data")
             try:
                 safe_table = validate_table_name(raw_table_name)
             except ValueError as err:
                 st.error(str(err))
             else:
-                payload = uploaded_csv.getvalue()
                 sig = f"{_bytes_digest(payload)}:{safe_table}"
                 target_db = DB_DIR / f"csv_{safe_table}_{_bytes_digest(payload)[:8]}.db"
-
                 if st.session_state.uploaded_csv_sig != sig or not target_db.exists():
                     with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as tmp:
                         tmp.write(payload)
@@ -517,26 +487,17 @@ with st.sidebar:
                         target_db.unlink(missing_ok=True)
                     finally:
                         Path(tmp_path).unlink(missing_ok=True)
-
                 if target_db.exists():
                     active_db_path = str(target_db)
-
-    elif db_source == "Upload SQLite DB":
-        uploaded_db = st.file_uploader(
-            "SQLite file",
-            type=["db", "sqlite", "sqlite3"],
-            label_visibility="collapsed",
-        )
-        if uploaded_db:
+                    active_db_label = uploaded_sql.name
+        else:
             try:
-                safe_name = sanitize_db_filename(uploaded_db.name)
+                safe_name = sanitize_db_filename(uploaded_sql.name)
             except ValueError as err:
                 st.error(str(err))
             else:
-                payload = uploaded_db.getvalue()
                 sig = f"{_bytes_digest(payload)}:{safe_name}"
                 target_db = DB_DIR / f"upload_{_bytes_digest(payload)[:8]}_{safe_name}"
-
                 if st.session_state.uploaded_db_sig != sig or not target_db.exists():
                     target_db.write_bytes(payload)
                     if not validate_sqlite_db(str(target_db)):
@@ -544,9 +505,9 @@ with st.sidebar:
                         st.error("Not a valid SQLite database file.")
                     else:
                         st.session_state.uploaded_db_sig = sig
-
                 if target_db.exists():
                     active_db_path = str(target_db)
+                    active_db_label = safe_name
 
     if active_db_path != st.session_state.db_path:
         st.session_state.db_path = active_db_path
@@ -642,15 +603,13 @@ tab_chat, tab_docs, tab_eval = st.tabs(["Chat", doc_tab_label, "Evaluation"])
 # TAB 1: Unified Chat
 # ---------------------------------------------------------------------------
 with tab_chat:
-    # Compact active sources pill strip
+    # Compact active sources pill strip (only show actually uploaded sources)
     pills: list[str] = []
     if has_db:
-        db_label = db_source.split(" (")[0]
         pills.append(
-            f'<span class="pill pill-sql">SQL &middot; {html.escape(db_label)} ({_plural(len(table_meta), "table")})</span>'
+            f'<span class="pill pill-sql">SQL &middot; {html.escape(active_db_label)} ({_plural(len(table_meta), "table")})</span>'
         )
-    else:
-        pills.append('<span class="pill pill-muted">SQL &middot; Off</span>')
+        pills.append('<span class="pill pill-muted">Read-only SQLite</span>')
 
     if has_docs:
         total_pages = sum(d["page_count"] for d in indexed_docs)
@@ -659,16 +618,12 @@ with tab_chat:
         pills.append(
             f'<span class="pill pill-doc">PDF &middot; {doc_names_short}{more} ({_plural(total_pages, "page")})</span>'
         )
-    else:
-        pills.append('<span class="pill pill-muted">PDF &middot; None uploaded (upload in Documents tab)</span>')
 
-    if has_db:
-        pills.append('<span class="pill pill-muted">Read-only SQLite</span>')
-
-    st.markdown(f'<div class="pill-row">{"".join(pills)}</div>', unsafe_allow_html=True)
+    if pills:
+        st.markdown(f'<div class="pill-row">{"".join(pills)}</div>', unsafe_allow_html=True)
 
     if not has_db and not has_docs:
-        st.info("Upload a PDF in the **Documents** tab or choose a SQL database in the sidebar to begin.")
+        st.info("Upload a PDF in the **Documents** tab or upload a CSV / SQLite file in the sidebar to begin.")
     else:
         if not api_key:
             st.caption(
