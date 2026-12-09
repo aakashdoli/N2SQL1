@@ -200,6 +200,7 @@ class N2SQLService:
         # 2. Retrieve PDF chunks if document or hybrid
         citations: list[CitationItem] = []
         retrieved_chunks = []
+        context_chunks = []
         doc_excerpts_text = ""
 
         if decision.route in ("document", "hybrid"):
@@ -211,6 +212,7 @@ class N2SQLService:
                     )
             else:
                 retrieved_chunks = self.doc_rag.retrieve(req.question, top_k=req.top_k_docs)
+                context_chunks = self.doc_rag.expand_neighbors(retrieved_chunks, window=1)
                 citations = [
                     CitationItem(
                         source=c.source,
@@ -220,7 +222,7 @@ class N2SQLService:
                     )
                     for c in retrieved_chunks
                 ]
-                doc_excerpts_text = "\n\n".join(c.text for c in retrieved_chunks)
+                doc_excerpts_text = "\n\n".join(c.text for c in context_chunks)
 
         if decision.route == "document":
             if client is None:
@@ -233,7 +235,7 @@ class N2SQLService:
                     citations=citations,
                 )
             answer = self.doc_rag.answer_question(
-                req.question, retrieved_chunks, client=client, model=model
+                req.question, context_chunks, client=client, model=model
             )
             return QueryResponse(
                 route="document",

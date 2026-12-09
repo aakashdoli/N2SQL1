@@ -53,8 +53,8 @@ def extract_pdf_pages(pdf_path: str | Path) -> list[tuple[int, str]]:
 
 def chunk_page_text(
     text: str,
-    chunk_size: int = 550,
-    overlap: int = 100,
+    chunk_size: int = 950,
+    overlap: int = 200,
 ) -> list[str]:
     """Split a single page's text into overlapping chunks without breaking sentences."""
     cleaned = text.strip()
@@ -132,8 +132,8 @@ class DocumentRAG:
         pdf_path: str | Path,
         *,
         source_name: str | None = None,
-        chunk_size: int = 550,
-        overlap: int = 100,
+        chunk_size: int = 950,
+        overlap: int = 200,
         force: bool = False,
     ) -> int:
         """Parse a PDF page-by-page, chunk it, and store chunks in ChromaDB.
@@ -288,6 +288,61 @@ class DocumentRAG:
             )
         return chunks
 
+    def expand_neighbors(
+        self,
+        chunks: list[DocumentChunk],
+        *,
+        window: int = 1,
+    ) -> list[DocumentChunk]:
+        """Include adjacent chunks on the same page as retrieved matches (window RAG).
+
+        Prevents multi-item sections (e.g. Education or Achievements lists) from being
+        cut in half across chunk boundaries while keeping retrieved chunks ranked first.
+        """
+        if not chunks:
+            return []
+
+        seen_ids = {c.chunk_id for c in chunks}
+        expanded = list(chunks)
+
+        # Gather neighbor chunks for the top 2 matched pages
+        target_pages: list[tuple[str, int, set[int]]] = []
+        by_sp: dict[tuple[str, int], set[int]] = {}
+        for c in chunks[:3]:
+            by_sp.setdefault((c.source, c.page), set()).add(c.chunk_index)
+        for (src, page), idxs in by_sp.items():
+            wanted: set[int] = set()
+            for idx in idxs:
+                for delta in range(-window, window + 1):
+                    if idx + delta >= 0:
+                        wanted.add(idx + delta)
+            target_pages.append((src, page, wanted))
+
+        for src, page, wanted_idxs in target_pages:
+            data = self._collection.get(
+                where={"$and": [{"source": src}, {"page": page}]},
+                include=["documents", "metadatas"],
+            )
+            ids = data.get("ids") or []
+            docs = data.get("documents") or []
+            metas = data.get("metadatas") or []
+            for cid, text, meta in zip(ids, docs, metas):
+                c_idx = int(meta.get("chunk_index", 0))
+                if cid not in seen_ids and c_idx in wanted_idxs:
+                    seen_ids.add(cid)
+                    expanded.append(
+                        DocumentChunk(
+                            chunk_id=str(cid),
+                            source=str(meta["source"]),
+                            page=int(meta["page"]),
+                            chunk_index=c_idx,
+                            text=str(text),
+                            score=0.0,
+                        )
+                    )
+
+        return expanded
+
     @staticmethod
     def answer_question(
         question: str,
@@ -297,22 +352,28 @@ class DocumentRAG:
         client: genai.Client | BedrockClient | None = None,
         model: str = DEFAULT_MODEL,
     ) -> str:
-        """Generate a direct grounded answer from retrieved PDF chunks (Gemini or AWS Bedrock)."""
+        """Generate a complete, direct grounded answer from retrieved PDF chunks."""
         if not chunks:
             return "No relevant document excerpts were found to answer this question."
 
         llm_client = client or create_client(api_key or "")
+        # Order excerpts by (source, page, chunk_index) so multi-chunk sections read naturally
+        ordered = sorted(chunks, key=lambda c: (c.source, c.page, c.chunk_index))
         excerpts = "\n\n".join(
-            f"Excerpt {idx}:\n{c.text}" for idx, c in enumerate(chunks, start=1)
+            f"Excerpt {idx}:\n{c.text}" for idx, c in enumerate(ordered, start=1)
         )
 
         prompt = (
             f"Question: {question}\n\n"
             f"Document Excerpts:\n{excerpts}\n\n"
-            "Give ONLY the exact, direct answer to the question using the excerpts above. "
-            "Do NOT include unrelated fields, extra details, or filler phrases like "
-            "'Based on the provided document'. "
-            "If the answer is not in the excerpts, say so in one short sentence."
+            "Instructions:\n"
+            "- Answer accurately using ONLY the document excerpts above.\n"
+            "- If the question asks for a single fact (e.g., a name, amount, or date), return just that exact value.\n"
+            "- If the question asks for a section, list, or multiple items (e.g., education, achievements, "
+            "certificates, skills, experience, or rules), list ALL matching items present in the excerpts "
+            "using clean bullet points — never drop or skip any matching entry.\n"
+            "- Do NOT include filler phrases like 'Based on the provided document' or bracketed filename/page citations.\n"
+            "- If the answer is not in the excerpts, say so in one short sentence."
         )
 
         answer = generate_text(
@@ -320,13 +381,13 @@ class DocumentRAG:
             prompt,
             model=model,
             system_instruction=(
-                "You are a precise document QA assistant. Return ONLY the exact answer "
-                "the user asked for — ultra-concise (just the name, value, or 1 short "
-                "sentence). Never include citations, filenames, page numbers, or "
-                "unrelated details."
+                "You are a precise, thorough document QA assistant. Give complete and exact "
+                "answers strictly grounded in the excerpts: a single value for single-fact lookups, "
+                "or every matching item as concise bullet points for list/section questions. "
+                "Never include inline citations, filenames, or filler preambles."
             ),
             temperature=0.1,
-            max_output_tokens=256,
+            max_output_tokens=600,
         )
         answer = re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]", "", answer, flags=re.IGNORECASE).strip()
         return answer
