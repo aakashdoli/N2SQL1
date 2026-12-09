@@ -36,7 +36,7 @@ from src.llm import (
 )
 from src.rag.doc_rag import DocumentRAG
 from src.rag.embeddings import get_embedding_function
-from src.rag.schema_rag import CHROMA_DIR, SchemaRAG, estimate_tokens
+from src.rag.schema_rag import SchemaRAG, estimate_tokens
 from src.router import RouteDecision, route_question
 from src.seed_enterprise import ENTERPRISE_DB_FILE, TABLE_DESCRIPTIONS, seed_enterprise
 
@@ -257,29 +257,43 @@ def get_schema_rag(
     api_key_hash: str,
     api_key: str,
 ) -> SchemaRAG:
-    """Create and cache a ChromaDB SchemaRAG index for the active database."""
+    """Create and cache an in-memory ChromaDB SchemaRAG index for the active database."""
     del mtime, api_key_hash
-    ef = get_embedding_function(embedding_mode, api_key=api_key or None)
-    rag = SchemaRAG(persist_dir=CHROMA_DIR / "schema", embedding_function=ef)
     desc_map = (
         TABLE_DESCRIPTIONS
         if Path(db_path).resolve() == ENTERPRISE_DB_FILE.resolve()
         else None
     )
-    rag.index_database(db_path, table_descriptions=desc_map)
-    return rag
+    try:
+        ef = get_embedding_function(embedding_mode, api_key=api_key or None)
+        rag = SchemaRAG(persist_dir=None, embedding_function=ef)
+        rag.index_database(db_path, table_descriptions=desc_map)
+        return rag
+    except Exception:
+        ef = get_embedding_function("local")
+        rag = SchemaRAG(persist_dir=None, embedding_function=ef)
+        rag.index_database(db_path, table_descriptions=desc_map)
+        return rag
 
 
 @st.cache_resource(show_spinner=False)
 def get_doc_rag(embedding_mode: str, api_key_hash: str, api_key: str) -> DocumentRAG:
-    """Create and cache the user-only ChromaDB DocumentRAG store (never preloaded)."""
+    """Create and cache the user-only in-memory ChromaDB DocumentRAG store."""
     del api_key_hash
-    ef = get_embedding_function(embedding_mode, api_key=api_key or None)
-    return DocumentRAG(
-        persist_dir=CHROMA_DIR / "user_docs",
-        embedding_function=ef,
-        collection_prefix="user_documents",
-    )
+    try:
+        ef = get_embedding_function(embedding_mode, api_key=api_key or None)
+        return DocumentRAG(
+            persist_dir=None,
+            embedding_function=ef,
+            collection_prefix="user_documents",
+        )
+    except Exception:
+        ef = get_embedding_function("local")
+        return DocumentRAG(
+            persist_dir=None,
+            embedding_function=ef,
+            collection_prefix="user_documents",
+        )
 
 
 def _index_uploaded_pdfs(
@@ -547,7 +561,7 @@ with st.sidebar:
         )
         embed_choice = st.selectbox(
             "Vector Embeddings",
-            options=["Auto (Gemini / Local)", "Local (Fast & Offline)", "Gemini Embeddings (API)"],
+            options=["Local (Fast & Offline)", "Gemini Embeddings (API)"],
             index=0,
         )
         use_schema_rag = st.toggle(
@@ -574,12 +588,7 @@ with st.sidebar:
             index=0,
         )
 
-    if embed_choice.startswith("Local"):
-        embedding_mode = "local"
-    elif api_key:
-        embedding_mode = "gemini"
-    else:
-        embedding_mode = "local"
+    embedding_mode = "gemini" if (embed_choice.startswith("Gemini") and api_key) else "local"
     api_key_hash = _bytes_digest(api_key.encode("utf-8")) if api_key else "none"
 
     # Load DB metadata & Schema RAG
