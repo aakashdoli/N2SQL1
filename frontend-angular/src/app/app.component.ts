@@ -21,9 +21,10 @@ export class AppComponent implements OnInit {
   private readonly api = inject(N2sqlService);
 
   // Connection settings
-  webhookUrl = 'http://localhost:8080';
-  pythonApiUrl = 'http://localhost:8000';
+  webhookUrl = 'http://127.0.0.1:8080';
+  pythonApiUrl = 'http://127.0.0.1:8000';
   provider: ProviderType = 'gemini';
+  apiKey = '';
   mode: RoutingMode = 'auto';
 
   // Dialogflow CX Messenger embed settings (optional)
@@ -99,6 +100,7 @@ export class AppComponent implements OnInit {
         question: q,
         mode: this.mode,
         provider: this.provider,
+        ...(this.apiKey.trim() ? { api_key: this.apiKey.trim() } : {}),
       })
       .subscribe({
         next: (res) => {
