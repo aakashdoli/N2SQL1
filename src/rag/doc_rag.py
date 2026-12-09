@@ -309,9 +309,11 @@ class DocumentRAG:
         prompt = (
             f"Question: {question}\n\n"
             f"Document Excerpts:\n{excerpts}\n\n"
-            "Answer the question concisely using ONLY the document excerpts above. "
-            "Cite the source filename and page number in brackets like [filename.pdf, p. 3]. "
-            "If the answer is not in the excerpts, say so clearly."
+            "Give ONLY the exact, direct answer to the question using the excerpts above. "
+            "Do NOT include unrelated fields, extra details, or filler phrases like "
+            "'Based on the provided document'. "
+            "End with a concise source citation in brackets like [filename.pdf, p. 1]. "
+            "If the answer is not in the excerpts, say so in one sentence."
         )
 
         response = genai_client.models.generate_content(
@@ -319,11 +321,13 @@ class DocumentRAG:
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=(
-                    "You are a precise document analyst. Ground every claim in the provided "
-                    "PDF excerpts and always include [filename, p. N] citations."
+                    "You are a precise document QA assistant. Answer only what the user "
+                    "explicitly asked for — be ultra-concise (1 short sentence or the exact "
+                    "value/name) and always include a [filename, p. N] citation. Never dump "
+                    "unrelated information from the document."
                 ),
-                temperature=0.2,
-                max_output_tokens=512,
+                temperature=0.1,
+                max_output_tokens=256,
             ),
         )
         return _extract_response_text(response)
