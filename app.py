@@ -1,8 +1,9 @@
-"""N2SQL — Agentic SQL + PDF Document RAG Workspace with 30-Question Benchmark."""
+"""N2SQL — Clean SQL + PDF Document RAG Workspace with 30-Question Benchmark."""
 
 from __future__ import annotations
 
 import hashlib
+import html
 import os
 import tempfile
 from pathlib import Path
@@ -37,38 +38,16 @@ from src.rag.doc_rag import DocumentRAG
 from src.rag.embeddings import get_embedding_function
 from src.rag.schema_rag import CHROMA_DIR, SchemaRAG, estimate_tokens
 from src.router import RouteDecision, route_question
-from src.seed_docs import HANDBOOK_PDF_FILE, seed_handbook_pdf
 from src.seed_enterprise import ENTERPRISE_DB_FILE, TABLE_DESCRIPTIONS, seed_enterprise
 
 load_dotenv()
 
-ENTERPRISE_EXAMPLES = [
-    ("🗄️ SQL", "What is the total revenue from completed orders by store region?"),
-    ("📄 PDF", "What is the refund eligibility window and manager approval threshold?"),
-    ("📄 PDF", "What are the point thresholds and perks for the Platinum loyalty tier?"),
-    ("🔀 Hybrid", "Which suppliers fall below the minimum reliability score in the handbook?"),
-]
-
-PDF_ONLY_EXAMPLES = [
-    ("📄 PDF", "What is the refund eligibility window and manager approval threshold?"),
-    ("📄 PDF", "What are the point thresholds and perks for the Platinum loyalty tier?"),
-    ("📄 PDF", "What is the drive-thru speed SLA and weekday lunch peak staffing minimum?"),
-    ("📄 PDF", "What are the support ticket SLA targets and data breach notification window?"),
-]
-
-SURVEY_EXAMPLES = [
-    ("🗄️ SQL", "How many people find the food both tasty and healthy?"),
-    ("🗄️ SQL", "What is the average age and Like score by visit frequency?"),
-    ("📄 PDF", "What is the refund eligibility window and manager approval threshold?"),
-    ("📄 PDF", "What are the employee meal discounts and PTO accrual rules?"),
-]
-
 # ---------------------------------------------------------------------------
-# Page config & minimal CSS
+# Page config & refined modern CSS
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="N2SQL — SQL + PDF Document RAG",
-    page_icon="💬",
+    page_title="N2SQL — SQL & Document Intelligence",
+    page_icon="◆",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -76,9 +55,163 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-    .stDataFrame {border-radius: 8px; overflow: hidden;}
+    /* Hide Streamlit default chrome & Deploy button */
+    #MainMenu, footer, .stDeployButton, [data-testid="stToolbar"] {
+        display: none !important;
+    }
+
+    /* Tighten top padding for a crisp app feel */
+    .block-container {
+        padding-top: 1.75rem !important;
+        padding-bottom: 2.5rem !important;
+        max-width: 1120px;
+    }
+
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    section[data-testid="stSidebar"] .block-container {
+        padding-top: 1.25rem !important;
+    }
+
+    /* Brand title */
+    .brand-title {
+        font-size: 1.35rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #F8FAFC;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .brand-sub {
+        font-size: 0.78rem;
+        color: #94A3B8;
+        margin: 0.2rem 0 1rem 0;
+    }
+
+    /* Main hero header */
+    .hero-title {
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: #F8FAFC;
+        margin: 0 0 0.25rem 0;
+    }
+    .hero-sub {
+        font-size: 0.92rem;
+        color: #94A3B8;
+        margin: 0 0 1.25rem 0;
+    }
+
+    /* Status pills */
+    .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin: 0.25rem 0 1.15rem 0;
+    }
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.3rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 500;
+        background: rgba(30, 41, 59, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        color: #E2E8F0;
+    }
+    .pill-sql {
+        border-color: rgba(99, 102, 241, 0.45);
+        background: rgba(99, 102, 241, 0.12);
+        color: #C7D2FE;
+    }
+    .pill-doc {
+        border-color: rgba(16, 185, 129, 0.45);
+        background: rgba(16, 185, 129, 0.12);
+        color: #A7F3D0;
+    }
+    .pill-hybrid {
+        border-color: rgba(245, 158, 11, 0.45);
+        background: rgba(245, 158, 11, 0.12);
+        color: #FDE68A;
+    }
+    .pill-muted {
+        color: #94A3B8;
+        border-color: rgba(148, 163, 184, 0.15);
+        background: rgba(15, 23, 42, 0.5);
+    }
+
+    /* Route & citation metadata badges */
+    .meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.65rem;
+        font-size: 0.78rem;
+        color: #94A3B8;
+    }
+
+    /* Document & citation cards */
+    .doc-card {
+        background: #131926;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 10px;
+        padding: 0.9rem 1.05rem;
+        margin-bottom: 0.65rem;
+    }
+    .doc-card-title {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: #F1F5F9;
+        margin-bottom: 0.2rem;
+    }
+    .doc-card-meta {
+        font-size: 0.78rem;
+        color: #94A3B8;
+    }
+    .citation-card {
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-left: 3px solid #10B981;
+        border-radius: 8px;
+        padding: 0.75rem 0.95rem;
+        margin-bottom: 0.55rem;
+    }
+    .citation-header {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #A7F3D0;
+        margin-bottom: 0.3rem;
+    }
+    .citation-body {
+        font-size: 0.83rem;
+        color: #CBD5E1;
+        line-height: 1.5;
+    }
+
+    /* Metric cards */
+    div[data-testid="stMetric"] {
+        background: #131926;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 10px;
+        padding: 0.85rem 1rem;
+    }
+
+    /* Clean dataframes & tabs */
+    .stDataFrame {
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    button[data-baseweb="tab"] {
+        font-size: 0.9rem !important;
+        font-weight: 600 !important;
+        padding: 0.5rem 1rem !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -90,6 +223,11 @@ st.markdown(
 # ---------------------------------------------------------------------------
 def _bytes_digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _plural(count: int, singular: str, plural: str | None = None) -> str:
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count:,} {word}"
 
 
 @st.cache_data(show_spinner=False)
@@ -134,10 +272,14 @@ def get_schema_rag(
 
 @st.cache_resource(show_spinner=False)
 def get_doc_rag(embedding_mode: str, api_key_hash: str, api_key: str) -> DocumentRAG:
-    """Create and cache the ChromaDB DocumentRAG store."""
+    """Create and cache the user-only ChromaDB DocumentRAG store (never preloaded)."""
     del api_key_hash
     ef = get_embedding_function(embedding_mode, api_key=api_key or None)
-    return DocumentRAG(persist_dir=CHROMA_DIR / "docs", embedding_function=ef)
+    return DocumentRAG(
+        persist_dir=CHROMA_DIR / "user_docs",
+        embedding_function=ef,
+        collection_prefix="user_documents",
+    )
 
 
 def _index_uploaded_pdfs(
@@ -145,7 +287,7 @@ def _index_uploaded_pdfs(
     doc_rag: DocumentRAG,
     embedding_mode: str,
 ) -> list[str]:
-    """Index uploaded Streamlit PDF files into ChromaDB, skipping duplicates."""
+    """Index user-uploaded PDF files into ChromaDB, skipping unchanged duplicates."""
     messages: list[str] = []
     for pdf_file in uploaded_pdfs:
         payload = pdf_file.getvalue()
@@ -157,45 +299,66 @@ def _index_uploaded_pdfs(
             try:
                 chunks_added = doc_rag.index_pdf(tmp_path, source_name=pdf_file.name)
                 st.session_state.indexed_pdf_sigs.add(pdf_sig)
-                messages.append(f"Indexed `{pdf_file.name}` ({chunks_added} chunks)")
+                messages.append(f"Indexed {pdf_file.name} ({_plural(chunks_added, 'chunk')})")
             except Exception as err:
-                st.error(f"Failed to index `{pdf_file.name}`: {err}")
+                st.error(f"Could not index {pdf_file.name}: {err}")
             finally:
                 Path(tmp_path).unlink(missing_ok=True)
     return messages
 
 
 def _render_citations(citations: list[dict], *, expanded: bool = True) -> None:
-    """Render PDF source citations with filename, page number, score, and snippet."""
+    """Render clean source citation cards with filename, page, and score."""
     if not citations:
         return
-    with st.expander(f"📚 PDF Sources ({len(citations)} retrieved excerpts)", expanded=expanded):
+    with st.expander(f"Sources ({_plural(len(citations), 'excerpt')})", expanded=expanded):
         for c in citations:
+            src = html.escape(str(c["source"]))
+            snippet = html.escape(str(c["text"]))
+            score_pct = int(round(float(c["score"]) * 100))
             st.markdown(
-                f"**📄 {c['source']} — Page {c['page']}** "
-                f"*(relevance: {c['score']:.2f})*"
+                f"""
+                <div class="citation-card">
+                    <div class="citation-header">{src} &middot; Page {c['page']} &middot; {score_pct}% match</div>
+                    <div class="citation-body">{snippet}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-            st.caption(c["text"])
-            st.divider()
 
 
 def _render_result_block(entry: dict, idx: int) -> None:
-    """Render an assistant turn for SQL, Document RAG, or Hybrid mode."""
+    """Render an assistant turn cleanly for SQL, Document RAG, or Hybrid."""
     route = entry.get("route", "sql")
-    route_reason = entry.get("route_reason", "")
+    route_reason = html.escape(str(entry.get("route_reason", "")))
     route_conf = entry.get("route_confidence")
 
-    route_labels = {
-        "sql": "🗄️ Routed to **SQL Database**",
-        "document": "📄 Routed to **PDF Document RAG**",
-        "hybrid": "🔀 Routed to **Hybrid (SQL + PDF RAG)**",
-    }
-    badge = route_labels.get(route, f"Routed to **{route}**")
-    if route_conf is not None:
-        badge += f" ({int(route_conf * 100)}% confidence)"
-    if route_reason:
-        badge += f" — *{route_reason}*"
-    st.caption(badge)
+    pill_cls = {
+        "sql": "pill pill-sql",
+        "document": "pill pill-doc",
+        "hybrid": "pill pill-hybrid",
+    }.get(route, "pill")
+    pill_label = {
+        "sql": "SQL Query",
+        "document": "PDF Document",
+        "hybrid": "Hybrid · SQL + PDF",
+    }.get(route, route.upper())
+
+    conf_str = f" · {int(route_conf * 100)}%" if route_conf is not None else ""
+    reason_html = f"<span>{route_reason}</span>" if route_reason else ""
+
+    rag_html = ""
+    rag_tables = entry.get("rag_tables")
+    if rag_tables:
+        t_names = ", ".join(html.escape(t["table_name"]) for t in rag_tables)
+        saved = entry.get("token_savings_pct")
+        saved_str = f" ({saved:.0f}% fewer tokens)" if saved is not None else ""
+        rag_html = f'<span class="pill pill-muted">Schema RAG: {t_names}{saved_str}</span>'
+
+    st.markdown(
+        f'<div class="meta-strip"><span class="{pill_cls}">{pill_label}{conf_str}</span>{rag_html}{reason_html}</div>',
+        unsafe_allow_html=True,
+    )
 
     if entry.get("error"):
         if entry.get("sql"):
@@ -206,40 +369,32 @@ def _render_result_block(entry: dict, idx: int) -> None:
         return
 
     if route in ("sql", "hybrid"):
-        rag_tables = entry.get("rag_tables")
-        if rag_tables:
-            saved = entry.get("token_savings_pct")
-            table_badges = ", ".join(
-                f"`{t['table_name']}` ({t['score']:.2f})" for t in rag_tables
-            )
-            savings_note = f" · **{saved:.0f}% fewer schema tokens**" if saved is not None else ""
-            st.caption(f"🔎 Schema RAG selected: {table_badges}{savings_note}")
+        if entry.get("explanation"):
+            st.markdown(entry["explanation"])
+        elif entry.get("explanation_warning"):
+            st.caption(entry["explanation_warning"])
 
         if entry.get("sql"):
-            st.markdown("**SQL Query:**")
-            st.code(entry["sql"], language="sql")
+            with st.expander("View generated SQL", expanded=False):
+                st.code(entry["sql"], language="sql")
 
         df: pd.DataFrame | None = entry.get("data")
         if df is not None:
-            st.dataframe(df, width="stretch")
+            st.dataframe(df, width="stretch", hide_index=True)
             row_count = len(df)
-            col_cap, col_dl = st.columns([3, 1])
+            col_cap, col_dl = st.columns([4, 1])
             with col_cap:
-                st.caption(f"Returned {row_count} row{'s' if row_count != 1 else ''}")
+                st.caption(f"Returned {_plural(row_count, 'row')}")
             with col_dl:
                 if row_count > 0:
                     st.download_button(
-                        label="⬇️ Download CSV",
+                        label="Export CSV",
                         data=df.to_csv(index=False).encode("utf-8"),
                         file_name=f"n2sql_result_{idx + 1}.csv",
                         mime="text/csv",
                         key=f"download_{idx}",
+                        width="stretch",
                     )
-
-        if entry.get("explanation"):
-            st.markdown(f"**💡 {entry['explanation']}**")
-        elif entry.get("explanation_warning"):
-            st.caption(f"⚠️ {entry['explanation_warning']}")
 
         if entry.get("citations"):
             _render_citations(entry["citations"], expanded=True)
@@ -258,89 +413,67 @@ st.session_state.setdefault("db_path", None)
 st.session_state.setdefault("uploaded_csv_sig", None)
 st.session_state.setdefault("uploaded_db_sig", None)
 st.session_state.setdefault("indexed_pdf_sigs", set())
-st.session_state.setdefault("pending_question", None)
 st.session_state.setdefault("eval_report", None)
-st.session_state.setdefault("include_demo_pdf", True)
 
 if st.session_state.eval_report is None:
     st.session_state.eval_report = load_latest_results()
 
 
 # ---------------------------------------------------------------------------
-# Sidebar — Configuration, SQL Database, PDF RAG, Routing
+# Compact, uncluttered sidebar
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("## ⚙️ Configuration")
+    st.markdown('<p class="brand-title">◆ N2SQL</p>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="brand-sub">SQL + Document RAG Workspace</p>',
+        unsafe_allow_html=True,
+    )
 
     api_key = st.text_input(
-        "Google Gemini API Key",
+        "Gemini API Key",
         type="password",
         value=os.getenv("GOOGLE_API_KEY", ""),
-        help="Get a free key at https://aistudio.google.com/apikey",
+        placeholder="Paste key from aistudio.google.com",
     )
-
-    selected_model = st.selectbox(
-        "Gemini Model",
-        options=list(AVAILABLE_MODELS),
-        index=AVAILABLE_MODELS.index(DEFAULT_MODEL),
-    )
-
-    embed_choice = st.selectbox(
-        "Vector Embeddings (ChromaDB)",
-        options=["Local (Fast & Offline)", "Gemini Embeddings (API)"],
-        index=0,
-        help="Local embeddings work offline with zero cost; Gemini uses gemini-embedding-001.",
-    )
-    embedding_mode = "gemini" if (embed_choice.startswith("Gemini") and api_key) else "local"
-    if embed_choice.startswith("Gemini") and not api_key:
-        st.caption("ℹ️ Enter an API key to use Gemini embeddings (using local for now).")
-
-    api_key_hash = _bytes_digest(api_key.encode("utf-8")) if api_key else "none"
 
     st.divider()
-    st.markdown("## 🗄️ SQL Database & Schema RAG")
+    st.markdown("##### Data Sources")
 
-    db_source = st.radio(
-        "Choose SQL data source",
-        [
+    db_source = st.selectbox(
+        "SQL Database",
+        options=[
+            "None (PDFs only)",
             "Enterprise Demo (10 tables)",
-            "McDonald's Survey Demo (1 table)",
+            "McDonald's Survey Demo",
             "Upload CSV",
             "Upload SQLite DB",
-            "None (PDFs only)",
         ],
-        index=0,
+        index=1,
     )
 
     active_db_path: str | None = None
 
     if db_source == "Enterprise Demo (10 tables)":
         if not ENTERPRISE_DB_FILE.exists():
-            with st.spinner("Creating 10-table enterprise demo database..."):
+            with st.spinner("Initializing enterprise demo database..."):
                 seed_enterprise(ENTERPRISE_DB_FILE)
         active_db_path = str(ENTERPRISE_DB_FILE)
-        st.info("QuickBite Restaurant Group — 10 tables")
 
-    elif db_source == "McDonald's Survey Demo (1 table)":
+    elif db_source == "McDonald's Survey Demo":
         demo_db = DB_DIR / "demo.db"
         if not demo_db.exists():
             csv_path = Path(__file__).parent / "data" / "mcdonalds.csv"
             if csv_path.exists():
                 from src.seed_db import seed
 
-                with st.spinner("Creating McDonald's demo database..."):
+                with st.spinner("Initializing demo database..."):
                     seed()
         if demo_db.exists():
             active_db_path = str(demo_db)
-            st.info("McDonald's survey dataset (1,453 rows)")
 
     elif db_source == "Upload CSV":
-        uploaded_csv = st.file_uploader("Upload a CSV file", type=["csv"])
-        raw_table_name = st.text_input(
-            "Table name",
-            value="data",
-            help="Letters, numbers, and underscores only.",
-        )
+        uploaded_csv = st.file_uploader("CSV file", type=["csv"], label_visibility="collapsed")
+        raw_table_name = st.text_input("Table name", value="data")
         if uploaded_csv and raw_table_name:
             try:
                 safe_table = validate_table_name(raw_table_name)
@@ -367,12 +500,13 @@ with st.sidebar:
 
                 if target_db.exists():
                     active_db_path = str(target_db)
-                    cnt = st.session_state.get("uploaded_csv_rows")
-                    if cnt is not None:
-                        st.success(f"Loaded {cnt:,} rows into `{safe_table}`")
 
     elif db_source == "Upload SQLite DB":
-        uploaded_db = st.file_uploader("Upload a SQLite file", type=["db", "sqlite", "sqlite3"])
+        uploaded_db = st.file_uploader(
+            "SQLite file",
+            type=["db", "sqlite", "sqlite3"],
+            label_visibility="collapsed",
+        )
         if uploaded_db:
             try:
                 safe_name = sanitize_db_filename(uploaded_db.name)
@@ -387,36 +521,57 @@ with st.sidebar:
                     target_db.write_bytes(payload)
                     if not validate_sqlite_db(str(target_db)):
                         target_db.unlink(missing_ok=True)
-                        st.error("Uploaded file is not a valid SQLite database.")
+                        st.error("Not a valid SQLite database file.")
                     else:
                         st.session_state.uploaded_db_sig = sig
 
                 if target_db.exists():
                     active_db_path = str(target_db)
-                    st.success(f"Loaded database: `{safe_name}`")
-
-    elif db_source == "None (PDFs only)":
-        active_db_path = None
-        st.info("SQL disabled — answering strictly from PDF documents.")
 
     if active_db_path != st.session_state.db_path:
         st.session_state.db_path = active_db_path
         st.session_state.chat_history = []
 
-    use_schema_rag = st.toggle(
-        "Enable Schema RAG (ChromaDB)",
-        value=True,
-        disabled=active_db_path is None,
-        help="Retrieve only the most relevant tables per question instead of sending the full schema.",
-    )
-    schema_top_k = st.slider(
-        "Schema RAG Top-K tables",
-        min_value=1,
-        max_value=10,
-        value=3,
-        disabled=(not use_schema_rag or active_db_path is None),
-    )
+    # Advanced settings tucked neatly into one expander so sidebar stays minimal
+    with st.expander("Advanced Settings", expanded=False):
+        selected_model = st.selectbox(
+            "Gemini Model",
+            options=list(AVAILABLE_MODELS),
+            index=AVAILABLE_MODELS.index(DEFAULT_MODEL),
+        )
+        embed_choice = st.selectbox(
+            "Vector Embeddings",
+            options=["Local (Fast & Offline)", "Gemini Embeddings (API)"],
+            index=0,
+        )
+        use_schema_rag = st.toggle(
+            "Schema RAG (ChromaDB)",
+            value=True,
+            disabled=active_db_path is None,
+        )
+        schema_top_k = st.slider(
+            "Schema Top-K tables",
+            min_value=1,
+            max_value=10,
+            value=3,
+            disabled=(not use_schema_rag or active_db_path is None),
+        )
+        doc_top_k = st.slider("Document Top-K excerpts", min_value=1, max_value=8, value=4)
+        routing_mode = st.selectbox(
+            "Routing Mode",
+            options=[
+                "Auto (SQL / PDF / Hybrid)",
+                "Force SQL",
+                "Force Documents (PDF)",
+                "Force Hybrid (SQL + PDF)",
+            ],
+            index=0,
+        )
 
+    embedding_mode = "gemini" if (embed_choice.startswith("Gemini") and api_key) else "local"
+    api_key_hash = _bytes_digest(api_key.encode("utf-8")) if api_key else "none"
+
+    # Load DB metadata & Schema RAG
     full_schema = ""
     full_samples = ""
     table_meta: list[dict] = []
@@ -432,175 +587,116 @@ with st.sidebar:
                 st.session_state.db_path, mtime, embedding_mode, api_key_hash, api_key
             )
 
-        with st.expander(f"📊 Database Schema ({len(table_meta)} tables)", expanded=False):
+        with st.expander(f"Schema ({_plural(len(table_meta), 'table')})", expanded=False):
             for tbl in table_meta:
-                st.markdown(f"**{tbl['name']}** ({tbl['count']:,} rows)")
-                col_names = ", ".join(f"`{c['name']}`" for c in tbl["columns"])
-                st.caption(col_names)
-        st.caption("🔒 Read-only SQLite mode enforced")
+                st.markdown(f"**{tbl['name']}** · {tbl['count']:,} rows")
+                st.caption(", ".join(f"`{c['name']}`" for c in tbl["columns"]))
 
-    # -----------------------------------------------------------------------
-    # Quick PDF controls in sidebar (also available full-width in Documents tab)
-    # -----------------------------------------------------------------------
-    st.divider()
-    st.markdown("## 📄 PDF Documents")
-
+    # User-only Document RAG (zero preloaded sample PDFs)
     doc_rag = get_doc_rag(embedding_mode, api_key_hash, api_key)
 
-    include_demo_pdf = st.toggle(
-        "Include Demo Handbook PDF (8 pages)",
-        key="include_demo_pdf",
-        help="Indexes QuickBite Operations & Policy Handbook into ChromaDB.",
-    )
-
-    if include_demo_pdf:
-        if not HANDBOOK_PDF_FILE.exists():
-            seed_handbook_pdf(HANDBOOK_PDF_FILE)
-        doc_rag.index_pdf(HANDBOOK_PDF_FILE, source_name=HANDBOOK_PDF_FILE.name)
-    else:
-        doc_rag.remove_document(HANDBOOK_PDF_FILE.name)
-
-    sidebar_pdfs = st.file_uploader(
-        "Quick-upload PDFs",
-        type=["pdf"],
-        accept_multiple_files=True,
-        key="sidebar_pdf_uploader",
-    )
-    if sidebar_pdfs:
-        for msg in _index_uploaded_pdfs(sidebar_pdfs, doc_rag, embedding_mode):
-            st.success(msg)
-
-    doc_top_k = st.slider("Document RAG Top-K excerpts", min_value=1, max_value=8, value=4)
-
-    # -----------------------------------------------------------------------
-    # Routing control & clear chat
-    # -----------------------------------------------------------------------
     st.divider()
-    routing_mode = st.radio(
-        "🧭 Query Routing",
-        [
-            "Auto (SQL / PDF / Hybrid)",
-            "Force SQL",
-            "Force Documents (PDF)",
-            "Force Hybrid (SQL + PDF)",
-        ],
-        index=0,
-    )
-
-    if st.button("🗑️ Clear chat history", width="stretch"):
+    if st.button("Clear Chat", width="stretch"):
         st.session_state.chat_history = []
         st.rerun()
 
 
-# Refresh indexed docs list after sidebar + before main tabs
+# ---------------------------------------------------------------------------
+# Main Header & Navigation Tabs
+# ---------------------------------------------------------------------------
 indexed_docs = doc_rag.list_documents()
 has_db = bool(st.session_state.db_path and Path(st.session_state.db_path).exists())
 has_docs = len(indexed_docs) > 0
 
-
-# ---------------------------------------------------------------------------
-# Main Header & 3 Tabs
-# ---------------------------------------------------------------------------
-st.markdown("# 💬 N2SQL — SQL + PDF Document RAG")
+st.markdown('<h1 class="hero-title">SQL & Document Assistant</h1>', unsafe_allow_html=True)
 st.markdown(
-    "Query **SQLite databases** (with ChromaDB Schema RAG) and **PDF documents** "
-    "(with file & page citations) from one unified workspace."
+    '<p class="hero-sub">Upload your PDFs or connect a SQLite database — ask questions in plain English with verifiable SQL and page citations.</p>',
+    unsafe_allow_html=True,
 )
 
-tab_chat, tab_docs, tab_eval = st.tabs(
-    [
-        "💬 Chat (SQL + PDFs)",
-        f"📄 Documents ({len(indexed_docs)} PDF{'s' if len(indexed_docs) != 1 else ''})",
-        "📊 Evaluation (30 Questions)",
-    ]
-)
+doc_tab_label = f"Documents ({len(indexed_docs)})" if indexed_docs else "Documents"
+tab_chat, tab_docs, tab_eval = st.tabs(["Chat", doc_tab_label, "Evaluation"])
 
 
 # ---------------------------------------------------------------------------
-# TAB 1: Unified Chat (SQL + PDF Document RAG + Hybrid)
+# TAB 1: Unified Chat
 # ---------------------------------------------------------------------------
 with tab_chat:
-    # Active knowledge sources bar so both SQL & PDFs are immediately visible
-    s_col1, s_col2 = st.columns(2)
-    with s_col1:
-        if has_db:
-            st.info(f"🗄️ **SQL Active:** {db_source} ({len(table_meta)} table{'s' if len(table_meta) != 1 else ''})")
-        else:
-            st.caption("🗄️ **SQL:** Disabled (PDF-only mode)")
-    with s_col2:
-        if has_docs:
-            total_pages = sum(d["page_count"] for d in indexed_docs)
-            doc_list_str = ", ".join(f"`{d['source']}`" for d in indexed_docs[:3])
-            extra = f" +{len(indexed_docs) - 3} more" if len(indexed_docs) > 3 else ""
-            st.success(f"📄 **PDFs Active ({total_pages} pages):** {doc_list_str}{extra}")
-        else:
-            st.warning("📄 **No PDFs indexed yet** — upload PDFs in the **📄 Documents** tab or sidebar.")
+    # Compact active sources pill strip
+    pills: list[str] = []
+    if has_db:
+        pills.append(
+            f'<span class="pill pill-sql">SQL &middot; {html.escape(db_source)} ({_plural(len(table_meta), "table")})</span>'
+        )
+    else:
+        pills.append('<span class="pill pill-muted">SQL &middot; Off</span>')
+
+    if has_docs:
+        total_pages = sum(d["page_count"] for d in indexed_docs)
+        doc_names_short = ", ".join(html.escape(d["source"]) for d in indexed_docs[:2])
+        more = f" +{len(indexed_docs) - 2}" if len(indexed_docs) > 2 else ""
+        pills.append(
+            f'<span class="pill pill-doc">PDF &middot; {doc_names_short}{more} ({_plural(total_pages, "page")})</span>'
+        )
+    else:
+        pills.append('<span class="pill pill-muted">PDF &middot; None uploaded (upload in Documents tab)</span>')
+
+    if has_db:
+        pills.append('<span class="pill pill-muted">Read-only SQLite</span>')
+
+    st.markdown(f'<div class="pill-row">{"".join(pills)}</div>', unsafe_allow_html=True)
 
     if not has_db and not has_docs:
-        st.warning("Load a SQL database or upload a PDF to get started.")
+        st.info("Upload a PDF in the **Documents** tab or choose a SQL database in the sidebar to begin.")
     else:
         if not api_key:
             st.caption(
-                "ℹ️ No Gemini API key entered: **PDF semantic retrieval** works offline right now "
-                "(returning exact matching pages & snippets). Add a Gemini API key in the sidebar "
-                "to enable **SQL generation** and **AI answer synthesis**."
+                "Add a Gemini API key in the sidebar for SQL generation and AI summaries. "
+                "PDF semantic search works offline without a key."
             )
 
         client = create_client(api_key) if api_key else None
         all_table_names = [t["name"] for t in table_meta]
         doc_names = [d["source"] for d in indexed_docs]
 
-        # Example prompt buttons on empty chat
-        if not st.session_state.chat_history:
-            if not has_db:
-                examples = PDF_ONLY_EXAMPLES
-            elif db_source == "Enterprise Demo (10 tables)":
-                examples = ENTERPRISE_EXAMPLES
-            else:
-                examples = SURVEY_EXAMPLES
-
-            st.markdown("**Try an example question:**")
-            cols = st.columns(2)
-            for i, (tag, ex_q) in enumerate(examples):
-                if cols[i % 2].button(f"{tag} · {ex_q}", key=f"ex_{i}", width="stretch"):
-                    st.session_state.pending_question = ex_q
-                    st.rerun()
-
-        # Replay chat history
+        # Replay conversation history
         for idx, entry in enumerate(st.session_state.chat_history):
             with st.chat_message("user"):
                 st.markdown(entry["question"])
             with st.chat_message("assistant"):
                 _render_result_block(entry, idx)
 
-        typed_q = st.chat_input("Ask a question about your SQL database or PDF documents...")
-        question = typed_q or st.session_state.pop("pending_question", None)
+        placeholder = (
+            "Ask a question about your uploaded PDFs..."
+            if (has_docs and not has_db)
+            else "Ask a question about your database or uploaded PDFs..."
+        )
+        question = st.chat_input(placeholder)
 
         if question:
             with st.chat_message("user"):
                 st.markdown(question)
 
             with st.chat_message("assistant"):
-                # Step 0: Route question
                 if routing_mode == "Force SQL":
                     decision = RouteDecision(
                         route="sql",
                         confidence=1.0,
-                        reason="Manually forced to SQL mode.",
+                        reason="Forced to SQL mode.",
                         method="forced",
                     )
                 elif routing_mode == "Force Documents (PDF)":
                     decision = RouteDecision(
                         route="document",
                         confidence=1.0,
-                        reason="Manually forced to PDF Document RAG mode.",
+                        reason="Forced to PDF mode.",
                         method="forced",
                     )
                 elif routing_mode == "Force Hybrid (SQL + PDF)":
                     decision = RouteDecision(
                         route="hybrid",
                         confidence=1.0,
-                        reason="Manually forced to Hybrid SQL + PDF mode.",
+                        reason="Forced to Hybrid mode.",
                         method="forced",
                     )
                 else:
@@ -633,15 +729,14 @@ with tab_chat:
                     "error": None,
                 }
 
-                # Retrieve PDF excerpts for both 'document' and 'hybrid' routes
                 retrieved_chunks = []
                 doc_excerpts_text = ""
                 if decision.route in ("document", "hybrid"):
                     if not has_docs:
                         if decision.route == "document":
-                            entry["error"] = "No PDF documents are indexed. Upload a PDF in the Documents tab."
+                            entry["error"] = "No PDF uploaded yet. Upload a PDF in the Documents tab first."
                     else:
-                        with st.spinner("Searching PDF vector index..."):
+                        with st.spinner("Searching uploaded PDFs..."):
                             retrieved_chunks = doc_rag.retrieve(question, top_k=doc_top_k)
                             entry["citations"] = [
                                 {
@@ -660,11 +755,11 @@ with tab_chat:
                 if decision.route == "document" and not entry["error"]:
                     if client is None:
                         entry["answer"] = (
-                            "Showing the top matching PDF excerpts below (offline semantic search). "
-                            "Add a Google Gemini API key in the sidebar for a synthesized AI answer."
+                            "Top matching excerpts from your uploaded PDFs are shown below. "
+                            "Add a Gemini API key in the sidebar for a synthesized AI answer."
                         )
                     else:
-                        with st.spinner("Synthesizing grounded answer from PDF excerpts..."):
+                        with st.spinner("Generating cited answer..."):
                             try:
                                 entry["answer"] = doc_rag.answer_question(
                                     question,
@@ -673,16 +768,13 @@ with tab_chat:
                                     model=selected_model,
                                 )
                             except Exception as err:
-                                entry["error"] = f"Document answer synthesis failed: {err}"
+                                entry["error"] = f"Answer generation failed: {err}"
 
                 elif decision.route in ("sql", "hybrid") and not entry["error"]:
                     if not has_db:
-                        entry["error"] = "No SQL database is currently loaded."
+                        entry["error"] = "No SQL database selected."
                     elif client is None:
-                        entry["error"] = (
-                            "A Google Gemini API key is required to generate SQL queries. "
-                            "Enter your key in the sidebar (or switch to PDF-only search)."
-                        )
+                        entry["error"] = "Enter your Gemini API key in the sidebar to run SQL queries."
                     else:
                         db_path = st.session_state.db_path
                         prompt_schema = full_schema
@@ -704,16 +796,15 @@ with tab_chat:
                                 max(0.0, (1.0 - rag_tokens / max(full_tokens, 1)) * 100.0), 1
                             )
 
-                        # For hybrid questions, supply retrieved PDF rules as context for SQL thresholds
                         sql_question = question
                         if decision.route == "hybrid" and doc_excerpts_text:
                             sql_question = (
                                 f"{question}\n\n"
-                                "Use any policy thresholds, targets, or rules from these PDF excerpts "
-                                f"when constructing the SQL WHERE/HAVING filters:\n{doc_excerpts_text}"
+                                "Use any rules, thresholds, or targets from these PDF excerpts:\n"
+                                f"{doc_excerpts_text}"
                             )
 
-                        with st.spinner("Generating SQL query..."):
+                        with st.spinner("Generating SQL..."):
                             try:
                                 sql_history = [
                                     h
@@ -732,7 +823,7 @@ with tab_chat:
                                 entry["error"] = f"Failed to generate SQL: {err}"
 
                         if not entry["error"]:
-                            with st.spinner("Running read-only SQL query..."):
+                            with st.spinner("Running read-only query..."):
                                 try:
                                     entry["data"] = run_query(entry["sql"], db_path)
                                 except ReadOnlyQueryError as err:
@@ -760,7 +851,7 @@ with tab_chat:
                                     )
                                 except Exception as err:
                                     entry["explanation_warning"] = (
-                                        f"Could not generate explanation: {err}"
+                                        f"Could not summarize results: {err}"
                                     )
 
                 idx = len(st.session_state.chat_history)
@@ -769,146 +860,158 @@ with tab_chat:
 
 
 # ---------------------------------------------------------------------------
-# TAB 2: Dedicated PDF Document Library, Upload, Page Viewer & Direct Search
+# TAB 2: Clean PDF Upload, Library & Direct Q&A (Zero Sample PDFs)
 # ---------------------------------------------------------------------------
 with tab_docs:
-    st.markdown("### 📄 PDF Document Library & Semantic Search")
-    st.markdown(
-        "Upload your own PDFs here, browse extracted pages, and search directly with exact "
-        "**file & page citations** — works even without an API key (add a Gemini key for AI synthesis)."
-    )
-
-    main_pdfs = st.file_uploader(
-        "Upload one or more PDF files to index into ChromaDB",
+    uploaded_pdfs = st.file_uploader(
+        "Upload PDF documents",
         type=["pdf"],
         accept_multiple_files=True,
         key="main_pdf_uploader",
+        help="Your PDFs are parsed page-by-page and indexed locally in ChromaDB.",
     )
-    if main_pdfs:
-        msgs = _index_uploaded_pdfs(main_pdfs, doc_rag, embedding_mode)
-        for m in msgs:
-            st.success(m)
+    if uploaded_pdfs:
+        msgs = _index_uploaded_pdfs(uploaded_pdfs, doc_rag, embedding_mode)
         if msgs:
-            indexed_docs = doc_rag.list_documents()
+            for m in msgs:
+                st.toast(m)
+            st.rerun()
 
-    st.divider()
+    indexed_docs = doc_rag.list_documents()
 
-    # Instant Semantic PDF Search box
-    st.markdown("#### 🔎 Search Indexed PDFs")
-    search_col1, search_col2 = st.columns([3, 1])
-    with search_col1:
-        pdf_query = st.text_input(
-            "Ask or search across your PDF documents",
-            placeholder="e.g., What is the refund eligibility window and manager approval limit?",
-            key="direct_pdf_search",
+    if not indexed_docs:
+        st.markdown(
+            """
+            <div class="doc-card" style="text-align:center; padding: 2rem 1.25rem; margin-top: 0.75rem;">
+                <div class="doc-card-title">No documents uploaded yet</div>
+                <div class="doc-card-meta">
+                    Drop a PDF above to index it into ChromaDB. Once uploaded, you can ask questions
+                    directly here or from the <b>Chat</b> tab with exact page citations.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-    with search_col2:
-        filter_options = ["All PDFs"] + [d["source"] for d in indexed_docs]
-        selected_source = st.selectbox("Filter by PDF", options=filter_options)
+    else:
+        # Direct Q&A on uploaded PDFs
+        st.markdown("#### Ask your documents")
+        q_col1, q_col2 = st.columns([3, 1])
+        with q_col1:
+            pdf_query = st.text_input(
+                "Ask a question about your uploaded PDFs",
+                placeholder="Type a question about your uploaded document...",
+                label_visibility="collapsed",
+                key="direct_pdf_search",
+            )
+        with q_col2:
+            filter_options = ["All uploaded PDFs"] + [d["source"] for d in indexed_docs]
+            selected_source = st.selectbox(
+                "Filter",
+                options=filter_options,
+                label_visibility="collapsed",
+            )
 
-    if pdf_query:
-        if not indexed_docs:
-            st.warning("Upload a PDF above or enable the Demo Handbook PDF first.")
-        else:
-            source_filter = None if selected_source == "All PDFs" else selected_source
+        if pdf_query:
+            source_filter = None if selected_source == "All uploaded PDFs" else selected_source
             hits = doc_rag.retrieve(pdf_query, top_k=doc_top_k, source_filter=source_filter)
             if not hits:
                 st.info("No matching excerpts found.")
             else:
                 if api_key:
-                    with st.spinner("Generating cited answer from PDFs..."):
+                    with st.spinner("Generating cited answer..."):
                         try:
                             client = create_client(api_key)
                             ai_answer = doc_rag.answer_question(
                                 pdf_query, hits, client=client, model=selected_model
                             )
-                            st.markdown(f"**💡 {ai_answer}**")
+                            st.markdown(ai_answer)
                         except Exception as err:
-                            st.warning(f"Could not synthesize AI answer: {err}")
+                            st.warning(f"Could not synthesize answer: {err}")
                 else:
-                    st.caption(
-                        "Showing top ChromaDB semantic matches below (add a Gemini API key in the sidebar for an AI summary)."
-                    )
+                    st.caption("Showing top semantic matches (add a Gemini API key for an AI summary).")
 
-                for rank, chunk in enumerate(hits, start=1):
-                    with st.container(border=True):
-                        st.markdown(
-                            f"**#{rank} · 📄 {chunk.source} — Page {chunk.page}** "
-                            f"*(relevance: {chunk.score:.2f})*"
-                        )
-                        st.write(chunk.text)
+                _render_citations(
+                    [
+                        {
+                            "source": c.source,
+                            "page": c.page,
+                            "score": c.score,
+                            "text": c.text,
+                        }
+                        for c in hits
+                    ],
+                    expanded=True,
+                )
 
-    st.divider()
-
-    # Indexed PDF Library & Page Previewer
-    st.markdown(f"#### 📚 Indexed PDFs ({len(indexed_docs)})")
-    if not indexed_docs:
-        st.info("No PDFs currently indexed. Upload a PDF above or toggle the Demo Handbook in the sidebar.")
-    else:
+        st.markdown("#### Uploaded Documents")
         for d in indexed_docs:
             src = d["source"]
-            c_info, c_rm = st.columns([4, 1])
+            c_info, c_rm = st.columns([5, 1])
             with c_info:
                 st.markdown(
-                    f"**📄 `{src}`** — {d['page_count']} page{'s' if d['page_count'] != 1 else ''}, "
-                    f"{d['chunk_count']} vector chunk{'s' if d['chunk_count'] != 1 else ''}"
+                    f"""
+                    <div class="doc-card">
+                        <div class="doc-card-title">{html.escape(src)}</div>
+                        <div class="doc-card-meta">{_plural(d['page_count'], 'page')} &middot; {_plural(d['chunk_count'], 'vector chunk')}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
             with c_rm:
-                if st.button("🗑️ Remove", key=f"rm_pdf_{src}", width="stretch"):
+                st.write("")
+                if st.button("Remove", key=f"rm_pdf_{src}", width="stretch"):
                     doc_rag.remove_document(src)
-                    if src == HANDBOOK_PDF_FILE.name:
-                        st.session_state.include_demo_pdf = False
+                    st.session_state.indexed_pdf_sigs = {
+                        s for s in st.session_state.indexed_pdf_sigs if f":{src}:" not in s
+                    }
                     st.rerun()
 
-            with st.expander(f"Preview pages of `{src}`", expanded=False):
+            with st.expander(f"Preview text · {src}", expanded=False):
                 pages = doc_rag.get_document_pages(src)
                 if pages:
                     page_nums = [p for p, _ in pages]
                     chosen_page = st.selectbox(
-                        "Select page",
+                        "Page",
                         options=page_nums,
                         format_func=lambda p: f"Page {p}",
                         key=f"preview_page_{src}",
                     )
-                    page_text = dict(pages).get(chosen_page, "")
                     st.text_area(
                         f"{src} — Page {chosen_page}",
-                        value=page_text,
-                        height=220,
+                        value=dict(pages).get(chosen_page, ""),
+                        height=200,
                         disabled=True,
+                        label_visibility="collapsed",
                         key=f"preview_text_{src}_{chosen_page}",
                     )
 
 
 # ---------------------------------------------------------------------------
-# TAB 3: Evaluation Dashboard (30 Test Questions)
+# TAB 3: 30-Question Evaluation Benchmark
 # ---------------------------------------------------------------------------
 with tab_eval:
-    st.markdown("### 📊 30-Question Benchmark: Schema RAG vs No-RAG & Document Page Retrieval")
-    st.markdown(
-        "Evaluates **15 SQL questions** across the 10-table enterprise database (comparing "
-        "**With Schema RAG** vs **Without Schema RAG** plus prompt token savings) and "
-        "**15 PDF questions** across the 8-page operations handbook (measuring **Page Hit@1**, "
-        "**Page Hit@K**, and **MRR**), plus **Router Accuracy** across all 30 questions."
+    st.markdown("#### 30-Question Benchmark")
+    st.caption(
+        "Runs in an isolated test environment (15 SQL questions on a 10-table schema comparing "
+        "With Schema RAG vs Without RAG, plus 15 PDF page-retrieval questions)."
     )
 
     col_btn1, col_btn2 = st.columns(2)
     with col_btn1:
         run_offline = st.button(
-            "⚡ Run Retrieval & Router Eval (30 Qs · Instant & Free)",
+            "Run Retrieval & Router Eval (Instant · Free)",
             width="stretch",
         )
     with col_btn2:
         run_live = st.button(
-            "🚀 Run Full Live Gemini Eval (30 Qs · SQL With vs Without RAG)",
+            "Run Full Live Gemini Eval (SQL With vs Without RAG)",
             type="primary",
             disabled=not api_key,
             width="stretch",
-            help="Requires a Gemini API key in the sidebar.",
         )
 
     if run_offline or run_live:
-        progress_bar = st.progress(0, text="Starting 30-question benchmark...")
+        progress_bar = st.progress(0, text="Running 30-question benchmark...")
 
         def _on_progress(done: int, total: int, qid: str) -> None:
             progress_bar.progress(done / total, text=f"Evaluating {qid} ({done}/{total})...")
@@ -925,7 +1028,7 @@ with tab_eval:
             )
             st.session_state.eval_report = report
             progress_bar.empty()
-            st.success(f"Completed 30-question evaluation ({report['mode']} mode).")
+            st.toast(f"Benchmark completed ({report['mode']})")
         except Exception as err:
             progress_bar.empty()
             st.error(f"Evaluation failed: {err}")
@@ -936,40 +1039,39 @@ with tab_eval:
     else:
         s = report["summary"]
         st.caption(
-            f"Last run: `{report['timestamp']}` · Mode: **{report['mode']}** · "
-            f"Embeddings: `{report['embedding_mode']}` · Schema Top-K: `{report['schema_top_k']}`"
+            f"Last run: {report['timestamp']} · Mode: {report['mode']} · "
+            f"Embeddings: {report['embedding_mode']} · Schema Top-K: {report['schema_top_k']}"
         )
 
         k1, k2, k3, k4, k5 = st.columns(5)
-        k1.metric("🧭 Router Accuracy", f"{s['router_accuracy_pct']}%")
-        k2.metric(f"🔎 Schema Recall@{report['schema_top_k']}", f"{s['schema_table_recall_pct']}%")
-        k3.metric("📉 Schema Tokens Saved", f"{s['avg_prompt_token_savings_pct']}%")
-        k4.metric("📄 Doc Page Hit@1", f"{s['doc_page_hit_at_1_pct']}%")
-        k5.metric(f"📄 Doc Page Hit@{report['doc_top_k']}", f"{s['doc_page_hit_at_k_pct']}%")
+        k1.metric("Router Accuracy", f"{s['router_accuracy_pct']}%")
+        k2.metric(f"Schema Recall@{report['schema_top_k']}", f"{s['schema_table_recall_pct']}%")
+        k3.metric("Tokens Saved", f"{s['avg_prompt_token_savings_pct']}%")
+        k4.metric("Doc Page Hit@1", f"{s['doc_page_hit_at_1_pct']}%")
+        k5.metric(f"Doc Page Hit@{report['doc_top_k']}", f"{s['doc_page_hit_at_k_pct']}%")
 
         if s["sql_accuracy_with_rag_pct"] is not None:
-            st.divider()
-            st.markdown("#### ⚔️ Live SQL Accuracy: With Schema RAG vs Without Schema RAG")
+            st.markdown("##### SQL Execution Accuracy: With Schema RAG vs Without Schema RAG")
             c1, c2, c3 = st.columns(3)
             delta = round(
                 s["sql_accuracy_with_rag_pct"] - s["sql_accuracy_without_rag_pct"], 1
             )
             c1.metric(
-                "SQL Accuracy WITH Schema RAG",
+                "SQL With Schema RAG",
                 f"{s['sql_accuracy_with_rag_pct']}%",
                 delta=f"{delta:+.1f}% vs No-RAG",
             )
-            c2.metric("SQL Accuracy WITHOUT Schema RAG", f"{s['sql_accuracy_without_rag_pct']}%")
-            c3.metric("Grounded Doc Answer Accuracy", f"{s['doc_answer_accuracy_pct']}%")
+            c2.metric("SQL Without Schema RAG", f"{s['sql_accuracy_without_rag_pct']}%")
+            c3.metric("Doc Answer Accuracy", f"{s['doc_answer_accuracy_pct']}%")
 
             chart_df = pd.DataFrame(
                 {
                     "Metric": [
-                        "SQL Acc (With RAG)",
-                        "SQL Acc (Without RAG)",
-                        "Router Accuracy",
+                        "SQL (With RAG)",
+                        "SQL (Without RAG)",
+                        "Router",
                         "Doc Page Hit@1",
-                        "Doc Answer Acc",
+                        "Doc Answer",
                     ],
                     "Score (%)": [
                         s["sql_accuracy_with_rag_pct"],
@@ -982,16 +1084,12 @@ with tab_eval:
             ).set_index("Metric")
             st.bar_chart(chart_df, width="stretch")
         else:
-            st.info(
-                "Run **Full Live Gemini Eval** (with your API key) to also measure live "
-                "**SQL Accuracy With RAG vs Without RAG** and **Grounded Document Answer Accuracy**."
-            )
             chart_df = pd.DataFrame(
                 {
                     "Metric": [
-                        "Router Accuracy",
+                        "Router",
                         f"Schema Recall@{report['schema_top_k']}",
-                        "Schema Token Savings",
+                        "Tokens Saved",
                         "Doc Page Hit@1",
                         f"Doc Page Hit@{report['doc_top_k']}",
                     ],
@@ -1006,8 +1104,7 @@ with tab_eval:
             ).set_index("Metric")
             st.bar_chart(chart_df, width="stretch")
 
-        st.divider()
-        sub_sql, sub_doc = st.tabs(["🗄️ SQL Questions (15)", "📄 Document Questions (15)"])
+        sub_sql, sub_doc = st.tabs(["SQL Questions (15)", "Document Questions (15)"])
 
         with sub_sql:
             sql_rows = [r for r in report["results"] if r["category"] == "sql"]
@@ -1017,20 +1114,20 @@ with tab_eval:
                         "ID": r["id"],
                         "Difficulty": r["difficulty"],
                         "Question": r["question"],
-                        "Route": "✅" if r["route_correct"] else f"❌ ({r['predicted_route']})",
-                        "Expected Tables": ", ".join(r["expected_tables"]),
-                        "Retrieved Tables": ", ".join(r["retrieved_tables"]),
+                        "Route": "Pass" if r["route_correct"] else f"Fail ({r['predicted_route']})",
+                        "Expected": ", ".join(r["expected_tables"]),
+                        "Retrieved": ", ".join(r["retrieved_tables"]),
                         "Recall": f"{int(r['table_recall'] * 100)}%",
                         "Tokens Saved": f"{r['token_savings_pct']}%",
                         "SQL (RAG)": (
                             "—"
                             if r["sql_with_rag_correct"] is None
-                            else ("✅" if r["sql_with_rag_correct"] else "❌")
+                            else ("Pass" if r["sql_with_rag_correct"] else "Fail")
                         ),
                         "SQL (No RAG)": (
                             "—"
                             if r["sql_without_rag_correct"] is None
-                            else ("✅" if r["sql_without_rag_correct"] else "❌")
+                            else ("Pass" if r["sql_without_rag_correct"] else "Fail")
                         ),
                     }
                     for r in sql_rows
@@ -1046,15 +1143,15 @@ with tab_eval:
                         "ID": r["id"],
                         "Difficulty": r["difficulty"],
                         "Question": r["question"],
-                        "Route": "✅" if r["route_correct"] else f"❌ ({r['predicted_route']})",
+                        "Route": "Pass" if r["route_correct"] else f"Fail ({r['predicted_route']})",
                         "Expected Page": f"{r['expected_file']} p.{r['expected_page']}",
                         "Top Retrieved": ", ".join(r["retrieved_sources"]),
-                        "Hit@1": "✅" if r["page_hit_at_1"] else "❌",
-                        f"Hit@{report['doc_top_k']}": "✅" if r["page_hit_at_k"] else "❌",
-                        "Answer Acc": (
+                        "Hit@1": "Pass" if r["page_hit_at_1"] else "Fail",
+                        f"Hit@{report['doc_top_k']}": "Pass" if r["page_hit_at_k"] else "Fail",
+                        "Answer": (
                             "—"
                             if r["answer_keyword_hit"] is None
-                            else ("✅" if r["answer_keyword_hit"] else "❌")
+                            else ("Pass" if r["answer_keyword_hit"] else "Fail")
                         ),
                     }
                     for r in doc_rows
