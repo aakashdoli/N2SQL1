@@ -12,6 +12,8 @@ from chromadb.api.types import Documents, EmbeddingFunction, Embeddings, Space
 from google import genai
 from google.genai import types
 
+from src.bedrock import DEFAULT_BEDROCK_EMBED_MODEL, BedrockClient
+
 DEFAULT_GEMINI_EMBED_MODEL = "gemini-embedding-001"
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -169,16 +171,69 @@ class GeminiEmbeddingFunction(EmbeddingFunction[Documents]):
         return self._embed_batch(list(input), task_type="RETRIEVAL_QUERY")
 
 
+class BedrockTitanEmbeddingFunction(EmbeddingFunction[Documents]):
+    """ChromaDB embedding function powered by AWS Bedrock Titan Text Embeddings v2."""
+
+    def __init__(
+        self,
+        *,
+        bedrock_client: BedrockClient | None = None,
+        region_name: str | None = None,
+        aws_access_key_id: str | None = None,
+        aws_secret_access_key: str | None = None,
+        aws_session_token: str | None = None,
+        model: str = DEFAULT_BEDROCK_EMBED_MODEL,
+    ) -> None:
+        self._client = bedrock_client or BedrockClient(
+            region_name=region_name,
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+            aws_session_token=aws_session_token,
+        )
+        self.model = model
+
+    @staticmethod
+    def name() -> str:
+        return "bedrock_titan"
+
+    def default_space(self) -> Space:
+        return "cosine"
+
+    def get_config(self) -> dict[str, Any]:
+        return {"model": self.model}
+
+    @staticmethod
+    def build_from_config(config: dict[str, Any]) -> BedrockTitanEmbeddingFunction:
+        raise NotImplementedError(
+            "Initialize BedrockTitanEmbeddingFunction with AWS credentials or a BedrockClient."
+        )
+
+    def __call__(self, input: Documents) -> Embeddings:
+        return [
+            np.array(self._client.embed_text(text, model=self.model), dtype=np.float32)
+            for text in input
+        ]
+
+    def embed_query(self, input: Documents) -> Embeddings:
+        return self.__call__(input)
+
+
 def get_embedding_function(
     mode: str = "local",
     *,
     api_key: str | None = None,
     client: genai.Client | None = None,
+    bedrock_client: BedrockClient | None = None,
 ) -> EmbeddingFunction[Documents]:
-    """Return an embedding function based on mode ('local', 'gemini', or 'auto')."""
+    """Return an embedding function based on mode ('local', 'gemini', 'bedrock', or 'auto')."""
     normalized = mode.lower().strip()
+    if normalized == "bedrock":
+        return BedrockTitanEmbeddingFunction(bedrock_client=bedrock_client)
     if normalized == "gemini":
         return GeminiEmbeddingFunction(api_key=api_key, client=client)
-    if normalized == "auto" and (client is not None or (api_key and api_key.strip())):
-        return GeminiEmbeddingFunction(api_key=api_key, client=client)
+    if normalized == "auto":
+        if bedrock_client is not None:
+            return BedrockTitanEmbeddingFunction(bedrock_client=bedrock_client)
+        if client is not None or (api_key and api_key.strip()):
+            return GeminiEmbeddingFunction(api_key=api_key, client=client)
     return LocalSemanticEmbeddingFunction()

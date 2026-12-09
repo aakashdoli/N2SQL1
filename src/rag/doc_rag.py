@@ -10,10 +10,10 @@ from pathlib import Path
 import chromadb
 from chromadb.api.types import Documents, EmbeddingFunction
 from google import genai
-from google.genai import types
 from pypdf import PdfReader
 
-from src.llm import DEFAULT_MODEL, _extract_response_text, create_client
+from src.bedrock import BedrockClient
+from src.llm import DEFAULT_MODEL, create_client, generate_text
 from src.rag.embeddings import LocalSemanticEmbeddingFunction
 
 
@@ -294,14 +294,14 @@ class DocumentRAG:
         chunks: list[DocumentChunk],
         *,
         api_key: str | None = None,
-        client: genai.Client | None = None,
+        client: genai.Client | BedrockClient | None = None,
         model: str = DEFAULT_MODEL,
     ) -> str:
-        """Generate a grounded answer from retrieved PDF chunks with file & page citations."""
+        """Generate a direct grounded answer from retrieved PDF chunks (Gemini or AWS Bedrock)."""
         if not chunks:
             return "No relevant document excerpts were found to answer this question."
 
-        genai_client = client or create_client(api_key or "")
+        llm_client = client or create_client(api_key or "")
         excerpts = "\n\n".join(
             f"Excerpt {idx}:\n{c.text}" for idx, c in enumerate(chunks, start=1)
         )
@@ -315,20 +315,18 @@ class DocumentRAG:
             "If the answer is not in the excerpts, say so in one short sentence."
         )
 
-        response = genai_client.models.generate_content(
+        answer = generate_text(
+            llm_client,
+            prompt,
             model=model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=(
-                    "You are a precise document QA assistant. Return ONLY the exact answer "
-                    "the user asked for — ultra-concise (just the name, value, or 1 short "
-                    "sentence). Never include citations, filenames, page numbers, or "
-                    "unrelated details."
-                ),
-                temperature=0.1,
-                max_output_tokens=256,
+            system_instruction=(
+                "You are a precise document QA assistant. Return ONLY the exact answer "
+                "the user asked for — ultra-concise (just the name, value, or 1 short "
+                "sentence). Never include citations, filenames, page numbers, or "
+                "unrelated details."
             ),
+            temperature=0.1,
+            max_output_tokens=256,
         )
-        answer = _extract_response_text(response)
         answer = re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]", "", answer, flags=re.IGNORECASE).strip()
         return answer

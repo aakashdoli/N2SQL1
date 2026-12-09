@@ -25,6 +25,12 @@ from typing import Callable
 import pandas as pd
 from dotenv import load_dotenv
 
+from src.bedrock import (
+    DEFAULT_BEDROCK_MODEL,
+    DEFAULT_BEDROCK_REGION,
+    BedrockClient,
+    create_bedrock_client,
+)
 from src.database import (
     build_schema_summary,
     get_sample_rows,
@@ -135,8 +141,14 @@ def _full_db_context(db_path: str) -> tuple[str, str]:
 def run_evaluation(
     *,
     mode: str = "retrieval_only",
+    provider: str = "gemini",
     api_key: str | None = None,
-    model: str = DEFAULT_MODEL,
+    aws_region: str | None = None,
+    aws_access_key_id: str | None = None,
+    aws_secret_access_key: str | None = None,
+    aws_session_token: str | None = None,
+    client: object | None = None,
+    model: str | None = None,
     embedding_mode: str = "local",
     schema_top_k: int = 3,
     doc_top_k: int = 3,
@@ -147,10 +159,16 @@ def run_evaluation(
     """Run the 30-question evaluation benchmark.
 
     Args:
-        mode: 'retrieval_only' (instant, offline, free) or 'full' (live Gemini SQL + RAG).
-        api_key: Google Gemini API key (required when mode='full' or embedding_mode='gemini').
-        model: Gemini model for live SQL generation, routing, and document QA.
-        embedding_mode: 'local' or 'gemini' embedding provider for ChromaDB.
+        mode: 'retrieval_only' (instant, offline, free) or 'full' (live LLM SQL + RAG).
+        provider: 'gemini' (Google GenAI) or 'bedrock' (AWS Bedrock Claude via boto3).
+        api_key: Google Gemini API key (used when provider='gemini').
+        aws_region: AWS region for Bedrock (used when provider='bedrock').
+        aws_access_key_id: Optional explicit AWS access key ID.
+        aws_secret_access_key: Optional explicit AWS secret access key.
+        aws_session_token: Optional explicit AWS session token.
+        client: Optional pre-configured Gemini or BedrockClient instance.
+        model: Model ID (defaults to Gemini 2.5 Flash or Claude 3.5 Haiku on Bedrock).
+        embedding_mode: 'local', 'gemini', or 'bedrock' embedding provider for ChromaDB.
         schema_top_k: Number of tables retrieved by Schema RAG.
         doc_top_k: Number of chunks retrieved by Document RAG.
         benchmark_path: Optional path to custom benchmark JSON.
@@ -161,11 +179,36 @@ def run_evaluation(
         Structured evaluation report dictionary with aggregate metrics and per-question rows.
     """
     is_live = mode == "full"
-    client = create_client(api_key or "") if (is_live or embedding_mode == "gemini") else None
+    resolved_provider = provider.lower().strip()
+    resolved_model = model or (
+        DEFAULT_BEDROCK_MODEL if resolved_provider == "bedrock" else DEFAULT_MODEL
+    )
+
+    llm_client = client
+    bedrock_client: BedrockClient | None = (
+        client if isinstance(client, BedrockClient) else None
+    )
+
+    if llm_client is None and (is_live or embedding_mode in ("gemini", "bedrock")):
+        if resolved_provider == "bedrock" or embedding_mode == "bedrock":
+            bedrock_client = create_bedrock_client(
+                region_name=aws_region or DEFAULT_BEDROCK_REGION,
+                aws_access_key_id=aws_access_key_id,
+                aws_secret_access_key=aws_secret_access_key,
+                aws_session_token=aws_session_token,
+            )
+            if resolved_provider == "bedrock":
+                llm_client = bedrock_client
+        if resolved_provider == "gemini" and (is_live or embedding_mode == "gemini"):
+            llm_client = create_client(api_key or "")
 
     db_path, pdf_path = _ensure_benchmark_assets()
     questions = load_benchmark_questions(benchmark_path)
-    ef = get_embedding_function(embedding_mode, client=client)
+    ef = get_embedding_function(
+        embedding_mode,
+        client=llm_client if not isinstance(llm_client, BedrockClient) else None,
+        bedrock_client=bedrock_client,
+    )
 
     # Index Schema RAG & Document RAG in isolated ephemeral ChromaDB instances
     schema_rag = SchemaRAG(embedding_function=ef)
@@ -195,8 +238,8 @@ def run_evaluation(
             has_documents=True,
             table_names=all_tables,
             document_names=doc_names,
-            client=client,
-            model=model,
+            client=llm_client,
+            model=resolved_model,
             use_llm=is_live,
         )
         route_correct = decision.route == expected_route
@@ -248,11 +291,11 @@ def run_evaluation(
                 }
             )
 
-            if is_live and client is not None:
-                # Run Gemini WITH Schema RAG
+            if is_live and llm_client is not None:
+                # Run LLM WITH Schema RAG
                 try:
                     sql_rag = natural_language_to_sql(
-                        q_text, rag_schema, rag_samples, client=client, model=model
+                        q_text, rag_schema, rag_samples, client=llm_client, model=resolved_model
                     )
                     df_rag = run_query(sql_rag, db_path)
                     row["sql_with_rag"] = sql_rag
@@ -261,10 +304,10 @@ def run_evaluation(
                     row["sql_with_rag"] = f"ERROR: {err}"
                     row["sql_with_rag_correct"] = False
 
-                # Run Gemini WITHOUT Schema RAG (all 10 tables)
+                # Run LLM WITHOUT Schema RAG (all 10 tables)
                 try:
                     sql_no_rag = natural_language_to_sql(
-                        q_text, full_schema, full_samples, client=client, model=model
+                        q_text, full_schema, full_samples, client=llm_client, model=resolved_model
                     )
                     df_no_rag = run_query(sql_no_rag, db_path)
                     row["sql_without_rag"] = sql_no_rag
@@ -311,10 +354,10 @@ def run_evaluation(
                 }
             )
 
-            if is_live and client is not None:
+            if is_live and llm_client is not None:
                 try:
                     answer = doc_rag.answer_question(
-                        q_text, chunks, client=client, model=model
+                        q_text, chunks, client=llm_client, model=resolved_model
                     )
                     ans_lower = answer.lower()
                     ans_kw_hit = all(kw in ans_lower for kw in expected_keywords)
@@ -366,7 +409,8 @@ def run_evaluation(
     report = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "mode": mode,
-        "model": model if is_live else None,
+        "provider": resolved_provider if is_live else None,
+        "model": resolved_model if is_live else None,
         "embedding_mode": embedding_mode,
         "schema_top_k": schema_top_k,
         "doc_top_k": doc_top_k,
@@ -425,10 +469,17 @@ if __name__ == "__main__":
     parser.add_argument(
         "--live",
         action="store_true",
-        help="Run full live Gemini SQL (with vs without RAG) & Document QA evaluation.",
+        help="Run full live LLM SQL (with vs without RAG) & Document QA evaluation.",
     )
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model name.")
-    parser.add_argument("--embedding", default="local", choices=["local", "gemini"])
+    parser.add_argument(
+        "--provider",
+        default="gemini",
+        choices=["gemini", "bedrock"],
+        help="LLM provider: 'gemini' or 'bedrock' (AWS Bedrock Claude via boto3).",
+    )
+    parser.add_argument("--model", default=None, help="Model name or Bedrock model ID.")
+    parser.add_argument("--region", default=DEFAULT_BEDROCK_REGION, help="AWS region for Bedrock.")
+    parser.add_argument("--embedding", default="local", choices=["local", "gemini", "bedrock"])
     parser.add_argument("--schema-k", type=int, default=3)
     parser.add_argument("--doc-k", type=int, default=3)
     args = parser.parse_args()
@@ -437,7 +488,9 @@ if __name__ == "__main__":
     mode = "full" if args.live else "retrieval_only"
     report = run_evaluation(
         mode=mode,
+        provider=args.provider,
         api_key=api_key,
+        aws_region=args.region,
         model=args.model,
         embedding_mode=args.embedding,
         schema_top_k=args.schema_k,

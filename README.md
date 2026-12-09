@@ -1,13 +1,16 @@
 # N2SQL — Agentic SQL + Document RAG Workspace
 
-A Streamlit application combining **Text-to-SQL with ChromaDB Schema RAG**, **PDF Document RAG with file & page citations**, a **Smart Query Router**, and a **30-question Evaluation Benchmark** powered by Google Gemini.
+A Streamlit application combining **Text-to-SQL with ChromaDB Schema RAG**, **PDF Document RAG with file & page citations**, a **Smart Query Router**, and a **30-question Evaluation Benchmark** — supporting both **Google Gemini (`google-genai`)** and **AWS Bedrock (Anthropic Claude via `boto3` Converse API)**.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.45+-red)
+![AWS Bedrock](https://img.shields.io/badge/AWS%20Bedrock-Claude%20%2B%20Boto3-orange)
 ![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ## What's Inside
+
+- **Multi-Provider LLM Engine (Google Gemini & AWS Bedrock Claude)** — Switch seamlessly between Google Gemini (`gemini-2.5-flash` / `2.5-pro`) and **Anthropic Claude on AWS Bedrock** (`claude-3-5-haiku`, `claude-3-7-sonnet`, `claude-sonnet-4`) powered by the `boto3` `bedrock-runtime` **Converse API**, plus optional **AWS Bedrock Titan Text Embeddings v2** (`amazon.titan-embed-text-v2:0`).
 
 - **Schema RAG (ChromaDB)** — Indexes each SQLite table's description, columns, and sample values in ChromaDB. For every question, retrieves only the top-K relevant tables and passes those to Gemini, cutting schema prompt tokens by **~68%** on the 10-table enterprise database.
 - **Document RAG (PDF + ChromaDB)** — Dedicated **📄 Documents** tab and sidebar uploader to upload one or more PDFs (or use the bundled 8-page operations handbook), preview extracted pages, search PDFs offline or with AI synthesis, and get exact **`[filename, p. N]`** citations.
@@ -68,16 +71,16 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Set up your API key
+### 2. Configure an LLM provider (Google Gemini or AWS Bedrock)
 
-Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey):
+Copy `.env.example` to `.env`:
 
 ```bash
 cp .env.example .env
-# Edit .env and paste your GOOGLE_API_KEY
 ```
 
-*(You can also enter the key directly in the sidebar, or run the offline Retrieval & Router benchmark without a key.)*
+- **Google Gemini:** Paste your free key from [Google AI Studio](https://aistudio.google.com/apikey) into `GOOGLE_API_KEY` (or enter it directly in the sidebar).
+- **AWS Bedrock (Claude via Boto3):** Set `AWS_REGION` (e.g. `us-east-1`) and configure credentials via `~/.aws/credentials`, an IAM role, `.env` (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), or directly in the sidebar, and ensure Claude model access is enabled in your AWS Bedrock console.
 
 ### 3. Seed demo datasets (optional — app auto-seeds on launch)
 
@@ -107,32 +110,38 @@ python -m pytest tests/ -v
 # Run 30-question offline Retrieval + Router benchmark (instant & free)
 python -m src.evaluation
 
-# Run full 30-question live Gemini benchmark (SQL With RAG vs Without RAG)
-python -m src.evaluation --live
+# Run full 30-question live benchmark with Gemini (SQL With RAG vs Without RAG)
+python -m src.evaluation --live --provider gemini
+
+# Run full 30-question live benchmark with AWS Bedrock (Claude via Boto3)
+python -m src.evaluation --live --provider bedrock --region us-east-1
 ```
 
 ## Project Structure
 
 ```
 N2SQL1/
-├── app.py                     # Streamlit UI (Chat + Evaluation Dashboard tabs)
+├── app.py                     # Streamlit UI (Chat, Documents & Evaluation tabs)
+├── .streamlit/config.toml     # Modern dark slate/indigo theme
 ├── src/
 │   ├── __init__.py
+│   ├── bedrock.py             # AWS Bedrock Runtime client (Claude Converse API & Titan via boto3)
 │   ├── database.py            # Read-only SQLite execution, schema & upload validation
-│   ├── llm.py                 # Google GenAI integration (NL→SQL, result summary)
-│   ├── router.py              # SQL vs Document query router (Gemini + heuristic)
+│   ├── llm.py                 # Unified Gemini + AWS Bedrock generation (NL→SQL, summary)
+│   ├── router.py              # SQL / Document / Hybrid query router
 │   ├── evaluation.py          # 30-question benchmark runner (With vs Without RAG)
 │   ├── seed_db.py             # McDonald's survey CSV cleaner & SQLite seeder
 │   ├── seed_enterprise.py     # 10-table enterprise demo SQLite generator
 │   ├── seed_docs.py           # 8-page operations handbook PDF generator
 │   └── rag/
 │       ├── __init__.py
-│       ├── embeddings.py      # ChromaDB embeddings (Local + Gemini gemini-embedding-001)
+│       ├── embeddings.py      # ChromaDB embeddings (Local, Gemini & AWS Bedrock Titan v2)
 │       ├── schema_rag.py      # ChromaDB table-level Schema RAG
 │       └── doc_rag.py         # PDF page extraction, chunking & ChromaDB Document RAG
 ├── eval/
 │   └── benchmark_30.json      # 30 benchmark questions (15 SQL + 15 PDF)
 ├── tests/
+│   ├── test_bedrock.py
 │   ├── test_database.py
 │   ├── test_llm.py
 │   ├── test_seed_db.py

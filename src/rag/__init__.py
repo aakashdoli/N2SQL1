@@ -2,6 +2,7 @@
 
 from src.rag.doc_rag import DocumentChunk, DocumentRAG, chunk_page_text, extract_pdf_pages
 from src.rag.embeddings import (
+    BedrockTitanEmbeddingFunction,
     GeminiEmbeddingFunction,
     LocalSemanticEmbeddingFunction,
     get_embedding_function,
@@ -9,6 +10,7 @@ from src.rag.embeddings import (
 from src.rag.schema_rag import SchemaRAG, TableMatch, estimate_tokens
 
 __all__ = [
+    "BedrockTitanEmbeddingFunction",
     "DocumentChunk",
     "DocumentRAG",
     "GeminiEmbeddingFunction",

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from google import genai
-from google.genai import types
 
-from src.llm import DEFAULT_MODEL, _extract_response_text, create_client
+from src.bedrock import BedrockClient
+from src.llm import DEFAULT_MODEL, create_client, generate_text
 
 RouteType = Literal["sql", "document", "hybrid"]
 
@@ -138,7 +138,7 @@ def route_question(
     table_names: list[str] | None = None,
     document_names: list[str] | None = None,
     api_key: str | None = None,
-    client: genai.Client | None = None,
+    client: genai.Client | BedrockClient | None = None,
     model: str = DEFAULT_MODEL,
     use_llm: bool = True,
     allow_hybrid: bool = False,
@@ -174,7 +174,7 @@ def route_question(
         )
 
     try:
-        genai_client = client or create_client(api_key or "")
+        llm_client = client or create_client(api_key or "")
         tables_str = ", ".join(table_names or ["(unknown)"])
         docs_str = ", ".join(document_names or ["(unknown)"])
 
@@ -200,22 +200,20 @@ def route_question(
             f'Respond ONLY with valid JSON: {{"route": {route_choices}, "confidence": 0.0-1.0, "reason": "short 1-sentence reason"}}'
         )
 
-        response = genai_client.models.generate_content(
+        raw = generate_text(
+            llm_client,
+            prompt,
             model=model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.0,
-                max_output_tokens=150,
-                response_mime_type="application/json",
-            ),
+            temperature=0.0,
+            max_output_tokens=150,
+            json_mode=True,
         )
-        raw = _extract_response_text(response)
         parsed = json.loads(raw)
         route = str(parsed.get("route", "")).lower().strip()
         if route not in valid_routes:
             raise ValueError(f"Unexpected route '{route}'")
         confidence = max(0.0, min(1.0, float(parsed.get("confidence", 0.85))))
-        reason = str(parsed.get("reason", "Classified by Gemini router.")).strip()
+        reason = str(parsed.get("reason", "Classified by LLM router.")).strip()
         return RouteDecision(
             route=route,  # type: ignore[arg-type]
             confidence=round(confidence, 2),
