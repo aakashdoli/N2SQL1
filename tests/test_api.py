@@ -1,0 +1,82 @@
+"""Tests for the N2SQL FastAPI REST API."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import create_app
+from src.seed_docs import seed_handbook_pdf
+
+
+@pytest.fixture
+def api_client():
+    app = create_app(load_default_db=True)
+    return TestClient(app), app.state.service
+
+
+def test_health_and_schema_endpoints(api_client):
+    client, _ = api_client
+    res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert len(body["tables"]) == 10
+
+    schema_res = client.get("/api/schema")
+    assert schema_res.status_code == 200
+    assert len(schema_res.json()["tables"]) == 10
+
+
+def test_query_sql_with_mocked_llm(api_client):
+    client, service = api_client
+    mock_llm = MagicMock()
+    mock_llm.models.generate_content.side_effect = [
+        SimpleNamespace(text="SELECT COUNT(*) AS total FROM stores;"),
+        SimpleNamespace(text="There are 12 stores in the database."),
+    ]
+    service._override_client = mock_llm
+
+    res = client.post(
+        "/api/query",
+        json={"question": "How many stores are there?", "mode": "sql"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["route"] == "sql"
+    assert data["sql"] == "SELECT COUNT(*) AS total FROM stores;"
+    assert data["row_count"] == 1
+    assert data["rows"] == [{"total": 12}]
+    assert data["token_savings_pct"] > 50.0
+
+
+def test_upload_pdf_and_query_document(api_client, tmp_path):
+    client, service = api_client
+    pdf_path = seed_handbook_pdf(tmp_path / "test_policy.pdf")
+
+    with open(pdf_path, "rb") as f:
+        up = client.post(
+            "/api/documents/upload",
+            files={"file": ("test_policy.pdf", f, "application/pdf")},
+        )
+    assert up.status_code == 200
+    assert up.json()["source"] == "test_policy.pdf"
+    assert up.json()["chunks_indexed"] >= 8
+
+    # Offline document query without LLM key returns top excerpt + citation
+    service._override_client = None
+    res = client.post(
+        "/api/query",
+        json={"question": "What is the refund eligibility window?", "mode": "document"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["route"] == "document"
+    assert data["citations"][0]["source"] == "test_policy.pdf"
+    assert data["citations"][0]["page"] == 2
+
+    # Delete document
+    rm = client.delete("/api/documents/test_policy.pdf")
+    assert rm.status_code == 200
+    assert rm.json()["chunks_removed"] >= 8

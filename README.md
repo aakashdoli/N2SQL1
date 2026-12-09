@@ -3,13 +3,18 @@
 A Streamlit application combining **Text-to-SQL with ChromaDB Schema RAG**, **PDF Document RAG with file & page citations**, a **Smart Query Router**, and a **30-question Evaluation Benchmark** — supporting both **Google Gemini (`google-genai`)** and **AWS Bedrock (Anthropic Claude via `boto3` Converse API)**.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.45+-red)
+![Angular](https://img.shields.io/badge/Angular-19-dd0031)
+![Node.js](https://img.shields.io/badge/Node.js-Express%20Webhook-339933)
+![Dialogflow CX](https://img.shields.io/badge/GCP-Dialogflow%20CX%20%2B%20Cloud%20Run-4285F4)
 ![AWS Bedrock](https://img.shields.io/badge/AWS%20Bedrock-Claude%20%2B%20Boto3-orange)
 ![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ## What's Inside
 
+- **Dialogflow CX + Node.js (Express) Cloud Run Webhook** — Full Dialogflow CX fulfillment webhook (`dialogflow-webhook/`) with intent routing (`ask_about_data`, `ask_about_document`, `help`, smart fallback), Dialogflow Messenger rich cards (SQL accordion + PDF page source cards), shared-secret auth, Cloud Run `Dockerfile`, and deployment script (`dialogflow/deploy-cloudrun.sh`).
+- **Angular 19 Web Chat UI** — Standalone TypeScript Angular frontend (`frontend-angular/`) calling the Node.js gateway (`HttpClient` + Signals) with SQL result tables, PDF upload & source drawers, Gemini/Bedrock switching, and a built-in **Dialogflow CX Messenger** widget launcher.
+- **FastAPI REST Backend** — Production HTTP API (`api/main.py` + `Dockerfile.api`) exposing N2SQL's Schema RAG, Document RAG, and Router to Node.js, Dialogflow CX, and Angular.
 - **Multi-Provider LLM Engine (Google Gemini & AWS Bedrock Claude)** — Switch seamlessly between Google Gemini (`gemini-2.5-flash` / `2.5-pro`) and **Anthropic Claude on AWS Bedrock** (`claude-3-5-haiku`, `claude-3-7-sonnet`, `claude-sonnet-4`) powered by the `boto3` `bedrock-runtime` **Converse API**, plus optional **AWS Bedrock Titan Text Embeddings v2** (`amazon.titan-embed-text-v2:0`).
 
 - **Schema RAG (ChromaDB)** — Indexes each SQLite table's description, columns, and sample values in ChromaDB. For every question, retrieves only the top-K relevant tables and passes those to Gemini, cutting schema prompt tokens by **~68%** on the 10-table enterprise database.
@@ -39,24 +44,28 @@ Run the **Full Live Eval** anytime from the **Evaluation** tab or CLI (`python -
 ## Architecture
 
 ```
-                         User Question (English)
+      Angular 19 Web Chat / Dialogflow CX Messenger / Streamlit UI
                                     │
                                     ▼
-                       ┌────────────────────────┐
-                       │   Smart Query Router   │
-                       │  (SQL vs Document PDF) │
-                       └──────┬──────────┬──────┘
-                              │          │
-                   SQL Route  │          │  Document Route
-                              ▼          ▼
+              ┌─────────────────────────────────────────┐
+              │  Dialogflow CX Agent (Intents/Fallback) │
+              │    → Node.js Express Webhook (Cloud Run)│
+              └────────────────────┬────────────────────┘
+                                   │ POST /api/query
+                                   ▼
+              ┌─────────────────────────────────────────┐
+              │  N2SQL Python FastAPI + Smart Router    │
+              └──────────┬─────────────────────┬────────┘
+                         │ SQL Route           │ Document Route
+                         ▼                     ▼
              ┌────────────────────┐  ┌─────────────────────────┐
              │  ChromaDB Schema   │  │   ChromaDB Document     │
              │  RAG (Top-K Tables)│  │   RAG (Top-K PDF Chunks)│
              └─────────┬──────────┘  └────────────┬────────────┘
                        ▼                          ▼
              ┌────────────────────┐  ┌─────────────────────────┐
-             │  Gemini NL → SQL   │  │  Gemini Grounded Answer │
-             │ (Filtered Schema)  │  │  with [file.pdf, p. N]  │
+             │ Gemini / AWS       │  │ Gemini / AWS Bedrock    │
+             │ Bedrock (Claude)   │  │ Grounded Answer         │
              └─────────┬──────────┘  └─────────────────────────┘
                        ▼
              ┌────────────────────┐
@@ -96,13 +105,28 @@ python -m src.seed_docs         # 8-page QuickBite operations handbook PDF
 python -m src.seed_db           # McDonald's consumer survey demo DB
 ```
 
-### 4. Run the app
+### 4. Run the Streamlit app (all-in-one)
 
 ```bash
 streamlit run app.py
 ```
 
-Open `http://localhost:8501` — use **💬 Chat (SQL + PDFs)** to ask SQL, PDF, or hybrid questions, **📄 Documents** to upload/browse/search PDFs directly, and **📊 Evaluation (30 Questions)** to run the benchmark dashboard.
+Open `http://localhost:8501` — use **Chat**, **Documents**, and **Evaluation**.
+
+### 5. Run the Full Stack (Python FastAPI + Node.js Dialogflow Webhook + Angular 19)
+
+```bash
+# Terminal 1: N2SQL Python FastAPI backend (:8000)
+uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Terminal 2: Node.js Express Dialogflow CX Webhook & Chat Gateway (:8080)
+cd dialogflow-webhook && npm install && npm start
+
+# Terminal 3: Angular 19 Chat Frontend (:4200)
+cd frontend-angular && npm install && npm start
+```
+
+See [`dialogflow/SETUP_GUIDE.md`](dialogflow/SETUP_GUIDE.md) and [`dialogflow/deploy-cloudrun.sh`](dialogflow/deploy-cloudrun.sh) to deploy to **Google Cloud Run** and connect your **Dialogflow CX** agent in 5 minutes.
 
 ## Running Evaluation & Tests from CLI
 

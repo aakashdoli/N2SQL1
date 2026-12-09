@@ -1,0 +1,188 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+
+import {
+  BackendStatus,
+  ChatMessage,
+  ProviderType,
+  RoutingMode,
+} from './models/chat.models';
+import { N2sqlService } from './services/n2sql.service';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './app.component.html',
+  styleUrl: './app.component.css',
+})
+export class AppComponent implements OnInit {
+  private readonly api = inject(N2sqlService);
+
+  // Connection settings
+  webhookUrl = 'http://localhost:8080';
+  pythonApiUrl = 'http://localhost:8000';
+  provider: ProviderType = 'gemini';
+  mode: RoutingMode = 'auto';
+
+  // Dialogflow CX Messenger embed settings (optional)
+  dfProjectId = '';
+  dfAgentId = '';
+  dfLocation = 'global';
+  dfWidgetMounted = signal(false);
+
+  // Reactive UI state using Angular Signals
+  question = '';
+  loading = signal(false);
+  uploading = signal(false);
+  uploadNotice = signal<string | null>(null);
+  status = signal<BackendStatus | null>(null);
+  statusError = signal<string | null>(null);
+  messages = signal<ChatMessage[]>([]);
+
+  private nextId = 1;
+
+  ngOnInit(): void {
+    this.refreshStatus();
+  }
+
+  refreshStatus(): void {
+    this.statusError.set(null);
+    this.api.getStatus(this.webhookUrl).subscribe({
+      next: (data) => this.status.set(data),
+      error: () =>
+        this.statusError.set(
+          'Backend offline. Start the Python API (:8000) and Node.js webhook (:8080).',
+        ),
+    });
+  }
+
+  onPdfSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.uploading.set(true);
+    this.uploadNotice.set(null);
+    this.api.uploadPdf(this.pythonApiUrl, file).subscribe({
+      next: (res) => {
+        this.uploadNotice.set(
+          `Indexed ${res.source} (${res.chunks_indexed} chunk${res.chunks_indexed === 1 ? '' : 's'})`,
+        );
+        this.uploading.set(false);
+        this.refreshStatus();
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploadNotice.set(
+          `Upload failed: ${err?.error?.detail || err?.message || 'Unknown error'}`,
+        );
+        this.uploading.set(false);
+      },
+    });
+  }
+
+  sendMessage(): void {
+    const q = this.question.trim();
+    if (!q || this.loading()) return;
+
+    this.messages.update((list) => [
+      ...list,
+      { id: this.nextId++, role: 'user', text: q },
+    ]);
+    this.question = '';
+    this.loading.set(true);
+
+    this.api
+      .sendChat(this.webhookUrl, {
+        question: q,
+        mode: this.mode,
+        provider: this.provider,
+      })
+      .subscribe({
+        next: (res) => {
+          this.messages.update((list) => [
+            ...list,
+            {
+              id: this.nextId++,
+              role: 'assistant',
+              text: res.answer,
+              route: res.route,
+              confidence: res.confidence,
+              sql: res.sql,
+              columns: res.columns,
+              rows: res.rows,
+              rowCount: res.row_count,
+              tablesUsed: res.tables_used,
+              tokenSavingsPct: res.token_savings_pct,
+              citations: res.citations,
+            },
+          ]);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          const detail =
+            err?.error?.detail ||
+            err?.error?.error ||
+            err?.message ||
+            'Failed to reach Node.js webhook.';
+          this.messages.update((list) => [
+            ...list,
+            {
+              id: this.nextId++,
+              role: 'assistant',
+              text: '',
+              error: detail,
+            },
+          ]);
+          this.loading.set(false);
+        },
+      });
+  }
+
+  clearChat(): void {
+    this.messages.set([]);
+  }
+
+  mountDialogflowMessenger(): void {
+    const projectId = this.dfProjectId.trim();
+    const agentId = this.dfAgentId.trim();
+    if (!projectId || !agentId || this.dfWidgetMounted()) return;
+
+    // Load official Google Cloud Dialogflow CX Messenger bundle dynamically
+    if (!document.getElementById('df-messenger-script')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href =
+        'https://www.gstatic.com/dialogflow-console/fast/df-messenger/prod/v1/themes/df-messenger-default.css';
+      document.head.appendChild(link);
+
+      const script = document.createElement('script');
+      script.id = 'df-messenger-script';
+      script.src =
+        'https://www.gstatic.com/dialogflow-console/fast/df-messenger/prod/v1/df-messenger.js';
+      document.body.appendChild(script);
+    }
+
+    const existing = document.querySelector('df-messenger');
+    if (existing) existing.remove();
+
+    const messenger = document.createElement('df-messenger');
+    messenger.setAttribute('location', this.dfLocation.trim() || 'global');
+    messenger.setAttribute('project-id', projectId);
+    messenger.setAttribute('agent-id', agentId);
+    messenger.setAttribute('language-code', 'en');
+
+    const bubble = document.createElement('df-messenger-chat-bubble');
+    bubble.setAttribute('chat-title', 'N2SQL Virtual Assistant');
+    messenger.appendChild(bubble);
+
+    document.body.appendChild(messenger);
+    this.dfWidgetMounted.set(true);
+  }
+
+  formatPercent(score: number): number {
+    return Math.round(score * 100);
+  }
+}

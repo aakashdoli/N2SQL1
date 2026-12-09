@@ -1,0 +1,19 @@
+{
+  "name": "n2sql-dialogflow-webhook",
+  "version": "1.0.0",
+  "description": "Node.js (Express) Dialogflow CX fulfillment webhook and chat gateway for N2SQL, deployable to Google Cloud Run.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

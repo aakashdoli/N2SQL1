@@ -1,0 +1,99 @@
+{
+  "agentDisplayName": "N2SQL Virtual Assistant",
+  "defaultLanguageCode": "en",
+  "timeZone": "Europe/Stockholm",
+  "description": "Dialogflow CX agent fronting N2SQL's Text-to-SQL (Schema RAG) and PDF Document RAG engine via a Node.js Cloud Run webhook.",
+  "webhooks": [
+    {
+      "displayName": "n2sql-cloudrun-webhook",
+      "genericWebService": {
+        "uri": "https://<YOUR-CLOUD-RUN-WEBHOOK-URL>/webhook",
+        "requestHeaders": {
+          "x-webhook-token": "<YOUR_OPTIONAL_WEBHOOK_AUTH_TOKEN>"
+        }
+      },
+      "timeout": "30s"
+    }
+  ],
+  "intents": [
+    {
+      "displayName": "ask_about_data",
+      "description": "User wants to query structured SQL database tables (counts, totals, rankings, averages).",
+      "trainingPhrases": [
+        "How many customers are in each loyalty tier?",
+        "What is the total revenue by store region?",
+        "Show me the top 5 menu items by quantity sold",
+        "Which store has the highest monthly rent?",
+        "What is the average hourly wage by role?",
+        "List suppliers with reliability score below 4.2",
+        "Count completed orders by channel",
+        "Show open support tickets by priority"
+      ],
+      "webhookTag": "query_sql"
+    },
+    {
+      "displayName": "ask_about_document",
+      "description": "User wants to look up information, policies, rules, or facts inside uploaded PDF documents.",
+      "trainingPhrases": [
+        "What does the PDF say about refunds?",
+        "What is the receiver's name in the PDF?",
+        "What is the amount shown in the uploaded document?",
+        "Look up the loyalty tier perks in the handbook",
+        "Check the document for the SLA target",
+        "Summarize the policy from the PDF",
+        "What is the data breach notification window?"
+      ],
+      "webhookTag": "query_document"
+    },
+    {
+      "displayName": "help",
+      "description": "User asks what the assistant can do or what tables/documents are loaded.",
+      "trainingPhrases": [
+        "Help",
+        "What can you do?",
+        "Which tables are available?",
+        "What PDFs are loaded?",
+        "Show available data sources"
+      ],
+      "webhookTag": "help"
+    }
+  ],
+  "flows": [
+    {
+      "displayName": "Default Start Flow",
+      "routes": [
+        {
+          "intent": "ask_about_data",
+          "fulfillment": {
+            "webhook": "n2sql-cloudrun-webhook",
+            "tag": "query_sql"
+          }
+        },
+        {
+          "intent": "ask_about_document",
+          "fulfillment": {
+            "webhook": "n2sql-cloudrun-webhook",
+            "tag": "query_document"
+          }
+        },
+        {
+          "intent": "help",
+          "fulfillment": {
+            "webhook": "n2sql-cloudrun-webhook",
+            "tag": "help"
+          }
+        }
+      ],
+      "eventHandlers": [
+        {
+          "event": "sys.no-match-default",
+          "description": "Smart fallback: forwards unmatched natural-language questions to N2SQL's auto-router.",
+          "fulfillment": {
+            "webhook": "n2sql-cloudrun-webhook",
+            "tag": "auto_query"
+          }
+        }
+      ]
+    }
+  ]
+}
