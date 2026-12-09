@@ -12,6 +12,7 @@ export interface QueryRequestPayload {
   question: string;
   mode: RoutingMode;
   provider: ProviderType;
+  api_key?: string;
 }
 
 export interface QueryResponse {

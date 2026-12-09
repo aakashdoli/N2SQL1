@@ -13,6 +13,16 @@
         <option value="bedrock">AWS Bedrock (Claude)</option>
       </select>
 
+      @if (provider === 'gemini') {
+        <label class="label">Gemini API Key</label>
+        <input
+          type="password"
+          [(ngModel)]="apiKey"
+          class="input"
+          placeholder="Optional if set in .env"
+        />
+      }
+
       <label class="label">Routing Mode</label>
       <select [(ngModel)]="mode" class="input">
         <option value="auto">Auto (Router)</option>

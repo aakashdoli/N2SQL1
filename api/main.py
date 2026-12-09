@@ -59,6 +59,7 @@ class QueryRequest(BaseModel):
     mode: Literal["auto", "sql", "document", "hybrid"] = "auto"
     provider: Literal["gemini", "bedrock"] = "gemini"
     model: str | None = None
+    api_key: str | None = None
     top_k_tables: int = Field(default=3, ge=1, le=10)
     top_k_docs: int = Field(default=4, ge=1, le=8)
 
@@ -122,14 +123,14 @@ class N2SQLService:
         self.schema_rag.index_database(db_path, table_descriptions=descriptions)
         return get_table_names(db_path)
 
-    def get_llm_client(self, provider: str) -> Any | None:
+    def get_llm_client(self, provider: str, api_key_override: str | None = None) -> Any | None:
         if self._override_client is not None:
             return self._override_client
         if provider == "bedrock":
             if not has_aws_credentials():
                 return None
             return create_bedrock_client(region_name=DEFAULT_BEDROCK_REGION)
-        api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+        api_key = (api_key_override or os.getenv("GOOGLE_API_KEY", "")).strip()
         if not api_key:
             return None
         return create_client(api_key)
@@ -168,7 +169,7 @@ class N2SQLService:
                 detail="No database or PDF document is loaded. Upload one first.",
             )
 
-        client = self.get_llm_client(req.provider)
+        client = self.get_llm_client(req.provider, api_key_override=req.api_key)
         model = req.model or (
             DEFAULT_BEDROCK_MODEL if req.provider == "bedrock" else DEFAULT_MODEL
         )

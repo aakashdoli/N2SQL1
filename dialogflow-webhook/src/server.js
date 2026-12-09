@@ -17,7 +17,7 @@ import {
  * @param {typeof fetch} [config.fetchImpl]
  */
 export function createWebhookApp({
-  n2sqlApiUrl = process.env.N2SQL_API_URL || "http://localhost:8000",
+  n2sqlApiUrl = process.env.N2SQL_API_URL || "http://127.0.0.1:8000",
   webhookAuthToken = process.env.WEBHOOK_AUTH_TOKEN || "",
   defaultProvider = process.env.N2SQL_PROVIDER || "gemini",
   fetchImpl = globalThis.fetch,
@@ -53,7 +53,13 @@ export function createWebhookApp({
 
   // Chat endpoint for Angular frontend -> N2SQL Python API
   app.post("/api/chat", async (req, res) => {
-    const { question, mode = "auto", provider = defaultProvider, model = null } = req.body || {};
+    const {
+      question,
+      mode = "auto",
+      provider = defaultProvider,
+      model = null,
+      api_key = null,
+    } = req.body || {};
     if (!question || typeof question !== "string" || !question.trim()) {
       return res.status(400).json({ error: "Field 'question' is required." });
     }
@@ -67,6 +73,7 @@ export function createWebhookApp({
           mode,
           provider,
           model,
+          api_key,
         }),
       });
       const data = await upstream.json();
