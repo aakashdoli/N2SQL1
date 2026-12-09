@@ -307,11 +307,17 @@ def _index_uploaded_pdfs(
     return messages
 
 
-def _render_citations(citations: list[dict], *, expanded: bool = True) -> None:
+def _render_citations(citations: list[dict], *, expanded: bool = False) -> None:
     """Render clean source citation cards with filename, page, and score."""
     if not citations:
         return
-    with st.expander(f"Sources ({_plural(len(citations), 'excerpt')})", expanded=expanded):
+    unique_refs = []
+    for c in citations:
+        ref = f"{c['source']} p.{c['page']}"
+        if ref not in unique_refs:
+            unique_refs.append(ref)
+    label = f"View source ({', '.join(unique_refs[:3])})"
+    with st.expander(label, expanded=expanded):
         for c in citations:
             src = html.escape(str(c["source"]))
             snippet = html.escape(str(c["text"]))
@@ -345,7 +351,7 @@ def _render_result_block(entry: dict, idx: int) -> None:
     }.get(route, route.upper())
 
     conf_str = f" · {int(route_conf * 100)}%" if route_conf is not None else ""
-    reason_html = f"<span>{route_reason}</span>" if route_reason else ""
+    title_attr = f' title="{route_reason}"' if route_reason else ""
 
     rag_html = ""
     rag_tables = entry.get("rag_tables")
@@ -356,7 +362,7 @@ def _render_result_block(entry: dict, idx: int) -> None:
         rag_html = f'<span class="pill pill-muted">Schema RAG: {t_names}{saved_str}</span>'
 
     st.markdown(
-        f'<div class="meta-strip"><span class="{pill_cls}">{pill_label}{conf_str}</span>{rag_html}{reason_html}</div>',
+        f'<div class="meta-strip"><span class="{pill_cls}"{title_attr}>{pill_label}{conf_str}</span>{rag_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -397,12 +403,12 @@ def _render_result_block(entry: dict, idx: int) -> None:
                     )
 
         if entry.get("citations"):
-            _render_citations(entry["citations"], expanded=True)
+            _render_citations(entry["citations"], expanded=False)
     else:
         if entry.get("answer"):
             st.markdown(entry["answer"])
         if entry.get("citations"):
-            _render_citations(entry["citations"], expanded=True)
+            _render_citations(entry["citations"], expanded=False)
 
 
 # ---------------------------------------------------------------------------
@@ -541,7 +547,7 @@ with st.sidebar:
         )
         embed_choice = st.selectbox(
             "Vector Embeddings",
-            options=["Local (Fast & Offline)", "Gemini Embeddings (API)"],
+            options=["Auto (Gemini / Local)", "Local (Fast & Offline)", "Gemini Embeddings (API)"],
             index=0,
         )
         use_schema_rag = st.toggle(
@@ -568,7 +574,12 @@ with st.sidebar:
             index=0,
         )
 
-    embedding_mode = "gemini" if (embed_choice.startswith("Gemini") and api_key) else "local"
+    if embed_choice.startswith("Local"):
+        embedding_mode = "local"
+    elif api_key:
+        embedding_mode = "gemini"
+    else:
+        embedding_mode = "local"
     api_key_hash = _bytes_digest(api_key.encode("utf-8")) if api_key else "none"
 
     # Load DB metadata & Schema RAG
@@ -625,8 +636,9 @@ with tab_chat:
     # Compact active sources pill strip
     pills: list[str] = []
     if has_db:
+        db_label = db_source.split(" (")[0]
         pills.append(
-            f'<span class="pill pill-sql">SQL &middot; {html.escape(db_source)} ({_plural(len(table_meta), "table")})</span>'
+            f'<span class="pill pill-sql">SQL &middot; {html.escape(db_label)} ({_plural(len(table_meta), "table")})</span>'
         )
     else:
         pills.append('<span class="pill pill-muted">SQL &middot; Off</span>')
@@ -940,7 +952,7 @@ with tab_docs:
                         }
                         for c in hits
                     ],
-                    expanded=True,
+                    expanded=not bool(api_key),
                 )
 
         st.markdown("#### Uploaded Documents")
