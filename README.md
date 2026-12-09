@@ -18,17 +18,23 @@ A Streamlit application combining **Text-to-SQL with ChromaDB Schema RAG**, **PD
 - **30-Question Evaluation Suite** — Built-in benchmark (`eval/benchmark_30.json`) with **15 SQL questions** (comparing **SQL Accuracy With Schema RAG vs Without Schema RAG**, Table Recall@K, and Prompt Token Reduction) and **15 Document questions** (measuring **Page Hit@1**, **Page Hit@K**, **MRR**, and grounded answer accuracy), plus **Router Accuracy** across all 30 questions.
 - **Enforced Read-Only SQL Safety** — Multi-layer protection: single-statement `SELECT`/`WITH` validation, SQLite read-only URI mode (`mode=ro`), SQLite `set_authorizer` blocking writes/DDL/PRAGMA/ATTACH, and upload/identifier sanitization.
 
-## Benchmark Results (30 Questions · Offline Retrieval & Router Baseline)
+## Benchmark Results (30 Questions · Live Gemini 2.5 Flash Run)
+
+Full results saved in [`eval/latest_results.json`](eval/latest_results.json) (15 SQL questions across 10 tables + 15 PDF questions across 8 pages):
 
 | Metric | Score |
 |--------|-------|
-| Router Accuracy (30 questions) | **100.0%** |
-| Schema RAG Table Recall@3 (15 SQL questions, 10 tables) | **100.0%** |
-| Avg Prompt Token Reduction (Schema RAG vs Full Schema) | **68.3%** |
-| Document RAG Page Hit@1 (15 PDF questions, 8 pages) | **100.0%** |
-| Document RAG Page Hit@3 / MRR | **100.0% / 1.000** |
+| **SQL Execution Accuracy — With Schema RAG** | **100.0%** (15/15) |
+| **SQL Execution Accuracy — Without Schema RAG (Full 10-table Schema)** | **100.0%** (15/15) |
+| **Avg Schema Prompt Token Reduction (RAG vs. No-RAG)** | **68.4% fewer tokens** |
+| **Schema RAG Table Recall@3** | **100.0%** (15/15) |
+| **Router Accuracy (SQL vs. Document across 30 Qs)** | **100.0%** (30/30) |
+| **Document RAG Page Hit@1 / Hit@3 (MRR)** | **100.0% / 100.0% (MRR 1.000)** |
+| **Document Grounded Answer Strict Keyword Match** | **73.3%** (11/15 strict; concise direct answers) |
 
-Run the **Full Live Gemini Eval** from the **📊 Evaluation** tab (or `python -m src.evaluation --live`) with your Gemini API key to compare live **SQL Execution Accuracy With RAG vs Without RAG** side-by-side.
+> **Key takeaway:** Schema RAG matched **100.0% SQL execution accuracy** against the full-schema baseline (**100.0% vs. 100.0%**) while cutting schema prompt tokens by **68.4%** per query — demonstrating lossless accuracy with a ~3× reduction in schema context cost.
+
+Run the **Full Live Eval** anytime from the **Evaluation** tab or CLI (`python -m src.evaluation --live --provider gemini` or `--provider bedrock`).
 
 ## Architecture
 

@@ -18,9 +18,11 @@ import argparse
 import json
 import math
 import os
+import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TypeVar
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -48,6 +50,48 @@ from src.seed_enterprise import ENTERPRISE_DB_FILE, TABLE_DESCRIPTIONS, seed_ent
 EVAL_DIR = Path(__file__).parent.parent / "eval"
 BENCHMARK_FILE = EVAL_DIR / "benchmark_30.json"
 LATEST_RESULTS_FILE = EVAL_DIR / "latest_results.json"
+
+_T = TypeVar("_T")
+_RETRY_DELAY_RE = re.compile(r"retry\s+in\s+(\d+(?:\.\d+)?)s|retryDelay['\"]?\s*[:=]\s*['\"]?(\d+)s", re.IGNORECASE)
+
+
+class _AdaptivePacer:
+    """Adaptive rate-limit handler that parses API retry delays and paces calls smoothly."""
+
+    def __init__(self, initial_delay: float = 0.0) -> None:
+        self.pacing_delay = initial_delay
+        self._last_call = 0.0
+
+    def run(self, fn: Callable[[], _T], *, max_retries: int = 5) -> _T:
+        for attempt in range(max_retries + 1):
+            if self.pacing_delay > 0 and self._last_call > 0:
+                elapsed = time.monotonic() - self._last_call
+                if elapsed < self.pacing_delay:
+                    time.sleep(self.pacing_delay - elapsed)
+            self._last_call = time.monotonic()
+            try:
+                return fn()
+            except Exception as err:
+                msg = str(err)
+                msg_lower = msg.lower()
+                is_rate_limit = any(
+                    tok in msg_lower
+                    for tok in ("429", "resource_exhausted", "rate limit", "throttl", "too many requests")
+                )
+                if not is_rate_limit or attempt == max_retries:
+                    raise
+
+                # Parse exact server-requested retry delay if present (e.g., "Please retry in 32.06s")
+                match = _RETRY_DELAY_RE.search(msg)
+                if match:
+                    wait_sec = float(match.group(1) or match.group(2)) + 2.0
+                else:
+                    wait_sec = min(65.0, 6.0 * (2**attempt))
+
+                # Once throttled on a free-tier key, pace future calls to ~14 RPM
+                self.pacing_delay = max(self.pacing_delay, 4.3)
+                time.sleep(min(wait_sec, 70.0))
+        raise RuntimeError("Unreachable retry state")
 
 
 def load_benchmark_questions(path: Path | str | None = None) -> list[dict]:
@@ -224,6 +268,7 @@ def run_evaluation(
 
     results: list[dict] = []
     total = len(questions)
+    pacer = _AdaptivePacer()
 
     for idx, item in enumerate(questions, start=1):
         qid = item["id"]
@@ -232,16 +277,19 @@ def run_evaluation(
         expected_route = item["expected_route"]
 
         # 1. Router evaluation
-        decision = route_question(
-            q_text,
-            has_database=True,
-            has_documents=True,
-            table_names=all_tables,
-            document_names=doc_names,
-            client=llm_client,
-            model=resolved_model,
-            use_llm=is_live,
-        )
+        def _do_route():
+            return route_question(
+                q_text,
+                has_database=True,
+                has_documents=True,
+                table_names=all_tables,
+                document_names=doc_names,
+                client=llm_client,
+                model=resolved_model,
+                use_llm=is_live,
+            )
+
+        decision = pacer.run(_do_route) if is_live else _do_route()
         route_correct = decision.route == expected_route
 
         row: dict = {
@@ -294,8 +342,10 @@ def run_evaluation(
             if is_live and llm_client is not None:
                 # Run LLM WITH Schema RAG
                 try:
-                    sql_rag = natural_language_to_sql(
-                        q_text, rag_schema, rag_samples, client=llm_client, model=resolved_model
+                    sql_rag = pacer.run(
+                        lambda: natural_language_to_sql(
+                            q_text, rag_schema, rag_samples, client=llm_client, model=resolved_model
+                        )
                     )
                     df_rag = run_query(sql_rag, db_path)
                     row["sql_with_rag"] = sql_rag
@@ -306,8 +356,10 @@ def run_evaluation(
 
                 # Run LLM WITHOUT Schema RAG (all 10 tables)
                 try:
-                    sql_no_rag = natural_language_to_sql(
-                        q_text, full_schema, full_samples, client=llm_client, model=resolved_model
+                    sql_no_rag = pacer.run(
+                        lambda: natural_language_to_sql(
+                            q_text, full_schema, full_samples, client=llm_client, model=resolved_model
+                        )
                     )
                     df_no_rag = run_query(sql_no_rag, db_path)
                     row["sql_without_rag"] = sql_no_rag
@@ -356,8 +408,10 @@ def run_evaluation(
 
             if is_live and llm_client is not None:
                 try:
-                    answer = doc_rag.answer_question(
-                        q_text, chunks, client=llm_client, model=resolved_model
+                    answer = pacer.run(
+                        lambda: doc_rag.answer_question(
+                            q_text, chunks, client=llm_client, model=resolved_model
+                        )
                     )
                     ans_lower = answer.lower()
                     ans_kw_hit = all(kw in ans_lower for kw in expected_keywords)
