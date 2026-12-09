@@ -310,10 +310,9 @@ class DocumentRAG:
             f"Question: {question}\n\n"
             f"Document Excerpts:\n{excerpts}\n\n"
             "Give ONLY the exact, direct answer to the question using the excerpts above. "
-            "Do NOT include unrelated fields, extra details, or filler phrases like "
-            "'Based on the provided document'. "
-            "End with a concise source citation in brackets like [filename.pdf, p. 1]. "
-            "If the answer is not in the excerpts, say so in one sentence."
+            "Do NOT include file names, page numbers, bracketed citations like [file.pdf, p. 1], "
+            "unrelated fields, or filler phrases like 'Based on the provided document'. "
+            "If the answer is not in the excerpts, say so in one short sentence."
         )
 
         response = genai_client.models.generate_content(
@@ -321,13 +320,16 @@ class DocumentRAG:
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=(
-                    "You are a precise document QA assistant. Answer only what the user "
-                    "explicitly asked for — be ultra-concise (1 short sentence or the exact "
-                    "value/name) and always include a [filename, p. N] citation. Never dump "
-                    "unrelated information from the document."
+                    "You are a precise document QA assistant. Return ONLY the exact answer "
+                    "the user asked for — ultra-concise (just the name, value, or 1 short "
+                    "sentence). Never include inline citations, filenames, page numbers, or "
+                    "unrelated details from the document."
                 ),
                 temperature=0.1,
                 max_output_tokens=256,
             ),
         )
-        return _extract_response_text(response)
+        answer = _extract_response_text(response)
+        # Strip any stray trailing bracketed file/page citation if the model still emits one
+        answer = re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]\s*\.?$", "", answer, flags=re.IGNORECASE).strip()
+        return answer

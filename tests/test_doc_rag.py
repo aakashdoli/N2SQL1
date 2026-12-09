@@ -72,7 +72,7 @@ def test_document_rag_index_retrieve_and_citations(handbook_pdf):
 def test_document_rag_answer_question_mocked_llm():
     client = MagicMock()
     client.models.generate_content.return_value = SimpleNamespace(
-        text="Refunds can be requested within 48 hours [company_handbook.pdf, p. 2]."
+        text="Within 48 hours of the order timestamp. [company_handbook.pdf, p. 2]"
     )
     chunks = [
         DocumentChunk(
@@ -86,6 +86,6 @@ def test_document_rag_answer_question_mocked_llm():
     ]
     ans = DocumentRAG.answer_question("What is the refund window?", chunks, client=client)
     assert "48 hours" in ans
-    assert "company_handbook.pdf, p. 2" in ans
+    assert "company_handbook.pdf" not in ans
     kwargs = client.models.generate_content.call_args.kwargs
     assert "[Source: company_handbook.pdf, Page 2]" in kwargs["contents"]

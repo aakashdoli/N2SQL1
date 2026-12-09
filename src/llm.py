@@ -179,8 +179,8 @@ def explain_results(
     )
     if doc_context:
         system_msg += (
-            " When referencing policy rules, thresholds, or targets from the PDF excerpts, "
-            "cite them in brackets as [filename, p. N]."
+            " Combine the SQL results with the relevant policy rules or thresholds from "
+            "the PDF excerpts directly, without adding inline filename/page brackets."
         )
 
     response = genai_client.models.generate_content(
