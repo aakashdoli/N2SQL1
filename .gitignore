@@ -1,9 +1,22 @@
-cat > .gitignore << 'EOF'
+# Environment variables
 .env
+
+# Virtual environments
 .venv/
+venv/
+
+# Python caches
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+
+# Generated SQLite databases & ChromaDB vector stores
 *.db
-data/demo.db
+*.sqlite
+*.sqlite3
+data/*.db
+data/chroma_db/
+
+# OS / editor artifacts
 .DS_Store
-EOF
+Thumbs.db

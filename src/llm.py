@@ -1,10 +1,23 @@
-"""LLM integration for natural language to SQL conversion."""
+"""LLM integration for natural language to SQL conversion using Google GenAI."""
 
-import google.generativeai as genai
+from __future__ import annotations
 
+import re
+
+from google import genai
+from google.genai import types
+
+DEFAULT_MODEL = "gemini-2.5-flash"
+AVAILABLE_MODELS = (
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash-lite",
+)
+
+_CODE_FENCE_RE = re.compile(r"```(?:sql)?\s*\n?(.*?)```", re.IGNORECASE | re.DOTALL)
 
 SYSTEM_PROMPT = """\
-You are N2SQL, an expert at converting natural language questions into SQL queries.
+You are N2SQL, an expert at converting natural language questions into SQLite queries.
 
 RULES:
 1. Output ONLY the raw SQL query. No markdown, no backticks, no explanations.
@@ -12,7 +25,8 @@ RULES:
 3. Use standard SQLite syntax.
 4. For aggregations, always alias computed columns (e.g., COUNT(*) AS total).
 5. If the question is ambiguous, make a reasonable assumption and write the query.
-6. Never use DROP, DELETE, UPDATE, INSERT, ALTER, or CREATE statements.
+6. Write ONLY read-only SELECT or WITH queries. Never use DROP, DELETE, UPDATE,
+   INSERT, ALTER, CREATE, PRAGMA, or ATTACH statements.
 7. Keep queries efficient — avoid SELECT * when specific columns are requested.
 8. When the user asks about "top N", "first N", or "from row X to Y", use a subquery
    to limit rows BEFORE aggregating. NEVER put LIMIT on an aggregate directly.
@@ -36,87 +50,174 @@ SAMPLE DATA (first 3 rows of each table):
 """
 
 
-def configure(api_key: str) -> None:
-    """Set the Gemini API key."""
-    genai.configure(api_key=api_key)
+def create_client(api_key: str) -> genai.Client:
+    """Create a Google GenAI client for the provided API key."""
+    key = api_key.strip()
+    if not key:
+        raise ValueError("A non-empty Google Gemini API key is required.")
+    return genai.Client(api_key=key)
 
 
-def natural_language_to_sql(question: str, schema: str, samples: str) -> str:
+def _extract_response_text(response) -> str:
+    """Safely extract non-empty text from a GenAI response."""
+    text = getattr(response, "text", None)
+    if not text or not text.strip():
+        raise RuntimeError(
+            "Gemini returned an empty response. Try rephrasing your question."
+        )
+    return text.strip()
+
+
+def _format_history_context(history: list[dict] | None, max_turns: int = 3) -> str:
+    """Format recent chat history turns so the LLM can answer follow-up questions."""
+    if not history:
+        return ""
+
+    recent = [
+        entry
+        for entry in history[-max_turns:]
+        if entry.get("question") and entry.get("sql") and not entry.get("error")
+    ]
+    if not recent:
+        return ""
+
+    lines = ["PREVIOUS CONVERSATION (for follow-up context):"]
+    for entry in recent:
+        lines.append(f"- Question: {entry['question']}")
+        lines.append(f"  SQL: {entry['sql']}")
+    return "\n".join(lines) + "\n\n"
+
+
+def natural_language_to_sql(
+    question: str,
+    schema: str,
+    samples: str,
+    *,
+    api_key: str | None = None,
+    client: genai.Client | None = None,
+    model: str = DEFAULT_MODEL,
+    history: list[dict] | None = None,
+) -> str:
     """Convert a natural language question to a SQL query.
 
     Args:
         question: The user's question in plain English.
         schema: Text description of the database schema.
         samples: Sample rows from each table for context.
+        api_key: Google Gemini API key (used if `client` is not provided).
+        client: Optional pre-configured `genai.Client`.
+        model: Gemini model name to use.
+        history: Optional recent chat history for follow-up questions.
 
     Returns:
-        A SQL query string.
+        A cleaned SQL query string.
     """
-    prompt = SYSTEM_PROMPT.format(schema=schema, samples=samples)
+    genai_client = client or create_client(api_key or "")
+    system_instruction = SYSTEM_PROMPT.format(schema=schema, samples=samples)
+    history_prefix = _format_history_context(history)
+    user_prompt = f"{history_prefix}Current question: {question}" if history_prefix else question
 
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        generation_config=genai.GenerationConfig(
-            temperature=0.1,  # Low temp for deterministic SQL
+    response = genai_client.models.generate_content(
+        model=model,
+        contents=user_prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.1,
             max_output_tokens=1024,
         ),
     )
 
-    response = model.generate_content([prompt, question])
-    sql = response.text.strip()
+    raw_sql = _extract_response_text(response)
+    cleaned = _clean_sql(raw_sql)
+    if not cleaned:
+        raise RuntimeError("Gemini did not produce a valid SQL query.")
+    return cleaned
 
-    # Clean common LLM artifacts
-    sql = _clean_sql(sql)
-    return sql
 
-
-def explain_results(question: str, sql: str, results_preview: str) -> str:
-    """Generate a plain-English explanation of query results.
+def explain_results(
+    question: str,
+    sql: str,
+    results_preview: str,
+    *,
+    total_rows: int | None = None,
+    doc_context: str | None = None,
+    api_key: str | None = None,
+    client: genai.Client | None = None,
+    model: str = DEFAULT_MODEL,
+) -> str:
+    """Generate a plain-English explanation of query results (optionally with PDF context).
 
     Args:
         question: The original user question.
         sql: The SQL query that was executed.
-        results_preview: String representation of the result data.
+        results_preview: String representation of the preview rows.
+        total_rows: Total number of rows returned by the query (for accurate summaries).
+        doc_context: Optional PDF document excerpts for hybrid SQL + Document answers.
+        api_key: Google Gemini API key (used if `client` is not provided).
+        client: Optional pre-configured `genai.Client`.
+        model: Gemini model name to use.
 
     Returns:
-        A friendly explanation of what the data shows.
+        A concise plain-English summary of what the data shows.
     """
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        generation_config=genai.GenerationConfig(
-            temperature=0.4,
+    genai_client = client or create_client(api_key or "")
+    row_note = f"Total rows returned: {total_rows}\n" if total_rows is not None else ""
+    doc_section = f"\nRelevant PDF Document Excerpts:\n{doc_context}\n" if doc_context else ""
+
+    prompt = (
+        f"User question: {question}\n"
+        f"SQL query: {sql}\n"
+        f"{row_note}"
+        f"Results preview:\n{results_preview}"
+        f"{doc_section}"
+    )
+
+    system_msg = (
+        "You are a helpful data analyst. Give a short, accurate answer to "
+        "the user's original question based strictly on the SQL results provided. "
+        "Be concise — 2 to 3 sentences max."
+    )
+    if doc_context:
+        system_msg += (
+            " When referencing policy rules, thresholds, or targets from the PDF excerpts, "
+            "cite them in brackets as [filename, p. N]."
+        )
+
+    response = genai_client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=system_msg,
+            temperature=0.3,
             max_output_tokens=512,
         ),
     )
-
-    prompt = (
-        "You are a helpful data analyst. The user asked a question about their data. "
-        "A SQL query was run and returned results. Give a short, clear answer to the "
-        "user's original question based on the data. Be concise — 2-3 sentences max.\n\n"
-        f"User question: {question}\n"
-        f"SQL query: {sql}\n"
-        f"Results:\n{results_preview}"
-    )
-
-    response = model.generate_content(prompt)
-    return response.text.strip()
+    return _extract_response_text(response)
 
 
 def _clean_sql(sql: str) -> str:
-    """Remove common LLM output artifacts from SQL."""
-    # Remove markdown code fences
-    if sql.startswith("```"):
-        lines = sql.split("\n")
-        lines = [l for l in lines if not l.strip().startswith("```")]
-        sql = "\n".join(lines).strip()
+    """Remove common LLM output artifacts from generated SQL."""
+    text = sql.strip()
+    if not text:
+        return ""
+
+    # Extract SQL from markdown code fences even if surrounded by prose
+    fence_match = _CODE_FENCE_RE.search(text)
+    if fence_match:
+        text = fence_match.group(1).strip()
+    elif text.startswith("```"):
+        lines = [line for line in text.splitlines() if not line.strip().startswith("```")]
+        text = "\n".join(lines).strip()
 
     # Remove leading 'sql' keyword some models prepend
-    if sql.lower().startswith("sql\n"):
-        sql = sql[4:].strip()
-    if sql.lower().startswith("sql "):
-        sql = sql[4:].strip()
+    if re.match(r"^sql[\s:]+", text, re.IGNORECASE):
+        text = re.sub(r"^sql[\s:]+", "", text, count=1, flags=re.IGNORECASE).strip()
 
-    # Remove trailing semicolons (sqlite handles fine, but normalize)
-    sql = sql.rstrip(";").strip() + ";"
+    if not text:
+        return ""
 
-    return sql
+    # Normalize trailing semicolon
+    text = text.rstrip(";").strip()
+    if not text:
+        return ""
+    return f"{text};"

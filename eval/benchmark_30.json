@@ -1,0 +1,287 @@
+[
+  {
+    "id": "Q01",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "How many customers are in each loyalty tier?",
+    "expected_route": "sql",
+    "expected_tables": ["customers"],
+    "reference_sql": "SELECT loyalty_tier, COUNT(*) AS customer_count FROM customers GROUP BY loyalty_tier ORDER BY customer_count DESC;"
+  },
+  {
+    "id": "Q02",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "Which store has the highest monthly rent in USD?",
+    "expected_route": "sql",
+    "expected_tables": ["stores"],
+    "reference_sql": "SELECT store_name, monthly_rent_usd FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;"
+  },
+  {
+    "id": "Q03",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "How many active vegetarian items are on the menu?",
+    "expected_route": "sql",
+    "expected_tables": ["menu_items"],
+    "reference_sql": "SELECT COUNT(*) AS veg_count FROM menu_items WHERE is_vegetarian = 1 AND is_active = 1;"
+  },
+  {
+    "id": "Q04",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "Which supplier has the highest reliability score?",
+    "expected_route": "sql",
+    "expected_tables": ["suppliers"],
+    "reference_sql": "SELECT supplier_name, reliability_score FROM suppliers ORDER BY reliability_score DESC LIMIT 1;"
+  },
+  {
+    "id": "Q05",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "What is the average hourly wage for each employee role?",
+    "expected_route": "sql",
+    "expected_tables": ["employees"],
+    "reference_sql": "SELECT role, ROUND(AVG(hourly_wage_usd), 2) AS avg_wage FROM employees GROUP BY role ORDER BY avg_wage DESC;"
+  },
+  {
+    "id": "Q06",
+    "category": "sql",
+    "difficulty": "easy",
+    "question": "Which marketing campaign generated the most attributed revenue?",
+    "expected_route": "sql",
+    "expected_tables": ["marketing_campaigns"],
+    "reference_sql": "SELECT campaign_name, revenue_attributed_usd FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;"
+  },
+  {
+    "id": "Q07",
+    "category": "sql",
+    "difficulty": "medium",
+    "question": "What is the average support ticket resolution time in hours by priority?",
+    "expected_route": "sql",
+    "expected_tables": ["support_tickets"],
+    "reference_sql": "SELECT priority, ROUND(AVG(resolution_hours), 2) AS avg_hours FROM support_tickets GROUP BY priority ORDER BY avg_hours ASC;"
+  },
+  {
+    "id": "Q08",
+    "category": "sql",
+    "difficulty": "medium",
+    "question": "How many completed orders were placed through each ordering channel?",
+    "expected_route": "sql",
+    "expected_tables": ["orders"],
+    "reference_sql": "SELECT channel, COUNT(*) AS order_count FROM orders WHERE status = 'Completed' GROUP BY channel ORDER BY order_count DESC;"
+  },
+  {
+    "id": "Q09",
+    "category": "sql",
+    "difficulty": "medium",
+    "question": "How many inventory records currently have stock below their reorder level?",
+    "expected_route": "sql",
+    "expected_tables": ["inventory"],
+    "reference_sql": "SELECT COUNT(*) AS low_stock_count FROM inventory WHERE stock_kg < reorder_level_kg;"
+  },
+  {
+    "id": "Q10",
+    "category": "sql",
+    "difficulty": "medium",
+    "question": "What is the total revenue from completed orders by store region?",
+    "expected_route": "sql",
+    "expected_tables": ["orders", "stores"],
+    "reference_sql": "SELECT s.region, ROUND(SUM(o.total_usd), 2) AS total_revenue FROM orders o JOIN stores s ON o.store_id = s.store_id WHERE o.status = 'Completed' GROUP BY s.region ORDER BY total_revenue DESC;"
+  },
+  {
+    "id": "Q11",
+    "category": "sql",
+    "difficulty": "hard",
+    "question": "What are the top 3 menu items by total quantity sold in order items?",
+    "expected_route": "sql",
+    "expected_tables": ["menu_items", "order_items"],
+    "reference_sql": "SELECT m.item_name, SUM(oi.quantity) AS total_qty FROM order_items oi JOIN menu_items m ON oi.item_id = m.item_id GROUP BY m.item_id, m.item_name ORDER BY total_qty DESC LIMIT 3;"
+  },
+  {
+    "id": "Q12",
+    "category": "sql",
+    "difficulty": "hard",
+    "question": "Which store has the highest average employee hourly wage?",
+    "expected_route": "sql",
+    "expected_tables": ["employees", "stores"],
+    "reference_sql": "SELECT s.store_name, ROUND(AVG(e.hourly_wage_usd), 2) AS avg_wage FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY avg_wage DESC LIMIT 1;"
+  },
+  {
+    "id": "Q13",
+    "category": "sql",
+    "difficulty": "hard",
+    "question": "Which city has the highest total customer loyalty points?",
+    "expected_route": "sql",
+    "expected_tables": ["customers"],
+    "reference_sql": "SELECT city, SUM(total_points) AS total_city_points FROM customers GROUP BY city ORDER BY total_city_points DESC LIMIT 1;"
+  },
+  {
+    "id": "Q14",
+    "category": "sql",
+    "difficulty": "hard",
+    "question": "List suppliers with reliability score below 4.2 along with their lead time in days.",
+    "expected_route": "sql",
+    "expected_tables": ["suppliers"],
+    "reference_sql": "SELECT supplier_name, reliability_score, lead_time_days FROM suppliers WHERE reliability_score < 4.2 ORDER BY reliability_score ASC;"
+  },
+  {
+    "id": "Q15",
+    "category": "sql",
+    "difficulty": "hard",
+    "question": "Which marketing channel has the highest total conversions across all campaigns?",
+    "expected_route": "sql",
+    "expected_tables": ["marketing_campaigns"],
+    "reference_sql": "SELECT channel, SUM(conversions) AS total_conversions FROM marketing_campaigns GROUP BY channel ORDER BY total_conversions DESC LIMIT 1;"
+  },
+  {
+    "id": "Q16",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What is QuickBite's 2026 company-wide gross margin target and expansion location goal?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 1,
+    "expected_keywords": ["62%", "25"]
+  },
+  {
+    "id": "Q17",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "By when does QuickBite plan to transition 100% of packaging to compostable materials?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 1,
+    "expected_keywords": ["Q4 2026", "compostable"]
+  },
+  {
+    "id": "Q18",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What is the refund eligibility window and when is manager approval required for a refund?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 2,
+    "expected_keywords": ["48 hours", "$75"]
+  },
+  {
+    "id": "Q19",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What compensation voucher is issued for a delivery delay exceeding 45 minutes?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 2,
+    "expected_keywords": ["$10", "45 minutes"]
+  },
+  {
+    "id": "Q20",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What are the point thresholds and perks for the Platinum loyalty tier?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 3,
+    "expected_keywords": ["4,000", "2.0x"]
+  },
+  {
+    "id": "Q21",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "When do loyalty reward points expire under QuickBite Rewards rules?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 3,
+    "expected_keywords": ["12 consecutive months", "30 days"]
+  },
+  {
+    "id": "Q22",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What is the drive-thru speed SLA and weekday lunch peak staffing minimum?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 4,
+    "expected_keywords": ["180 seconds", "6"]
+  },
+  {
+    "id": "Q23",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "What is the required temperature range for walk-in coolers and fried food holding limit?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 4,
+    "expected_keywords": ["34", "38", "15 minutes"]
+  },
+  {
+    "id": "Q24",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "What is the maximum sodium cap for standard entrees and the frying oil TPM threshold?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 5,
+    "expected_keywords": ["950 mg", "24%"]
+  },
+  {
+    "id": "Q25",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "Who must complete ServSafe Manager certification and what allergens does QuickBite track?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 5,
+    "expected_keywords": ["30 days", "sesame"]
+  },
+  {
+    "id": "Q26",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "What minimum reliability score is required for the Preferred Supplier List and what is the safety stock buffer?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 6,
+    "expected_keywords": ["4.2", "3 days"]
+  },
+  {
+    "id": "Q27",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "What is QuickBite's local produce sourcing commitment and supplier audit frequency?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 6,
+    "expected_keywords": ["35%", "150 miles", "quarterly"]
+  },
+  {
+    "id": "Q28",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "How far in advance must shift schedules be published and what is the tuition reimbursement cap?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 7,
+    "expected_keywords": ["14 days", "$3,500"]
+  },
+  {
+    "id": "Q29",
+    "category": "document",
+    "difficulty": "easy",
+    "question": "What are the employee meal discounts and Paid Time Off accrual rules?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 7,
+    "expected_keywords": ["50%", "10 days"]
+  },
+  {
+    "id": "Q30",
+    "category": "document",
+    "difficulty": "medium",
+    "question": "What are the support ticket SLA targets by priority and the data breach notification window?",
+    "expected_route": "document",
+    "expected_file": "company_handbook.pdf",
+    "expected_page": 8,
+    "expected_keywords": ["2 hours", "72 hours"]
+  }
+]
