@@ -25,13 +25,25 @@ export class N2sqlService {
     return this.http.post<QueryResponse>(`${base}/api/chat`, payload);
   }
 
-  uploadPdf(apiBaseUrl: string, file: File): Observable<{ source: string; chunks_indexed: number }> {
+  uploadPdf(
+    apiBaseUrl: string,
+    file: File,
+    replace = true,
+  ): Observable<{ source: string; chunks_indexed: number }> {
     const base = apiBaseUrl.replace(/\/+$/, '');
     const form = new FormData();
     form.append('file', file, file.name);
+    form.append('replace', String(replace));
     return this.http.post<{ source: string; chunks_indexed: number }>(
       `${base}/api/documents/upload`,
       form,
+    );
+  }
+
+  deletePdf(apiBaseUrl: string, sourceName: string): Observable<{ source: string; chunks_removed: number }> {
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    return this.http.delete<{ source: string; chunks_removed: number }>(
+      `${base}/api/documents/${encodeURIComponent(sourceName)}`,
     );
   }
 }

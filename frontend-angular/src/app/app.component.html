@@ -17,7 +17,8 @@
         <label class="label">Gemini API Key</label>
         <input
           type="password"
-          [(ngModel)]="apiKey"
+          [ngModel]="apiKey"
+          (ngModelChange)="onApiKeyChange($event)"
           class="input"
           placeholder="Optional if set in .env"
         />
@@ -88,9 +89,19 @@
             <span class="pill pill-sql">SQL · {{ s.database }} ({{ s.tables.length }} tables)</span>
           }
           @if (s.documents.length > 0) {
-            <span class="pill pill-doc">
-              PDF · {{ s.documents.length }} indexed
-            </span>
+            @for (doc of s.documents; track doc.source) {
+              <span class="pill pill-doc">
+                PDF · {{ doc.source }} ({{ doc.page_count }}p)
+                <button
+                  type="button"
+                  class="pill-x"
+                  title="Remove PDF"
+                  (click)="removePdf(doc.source)"
+                >
+                  ×
+                </button>
+              </span>
+            }
           } @else {
             <span class="pill pill-muted">No PDFs uploaded</span>
           }

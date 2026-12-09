@@ -1008,11 +1008,26 @@ with tab_docs:
         type=["pdf"],
         accept_multiple_files=True,
         key="main_pdf_uploader",
-        help="Your PDFs are parsed page-by-page and indexed locally in ChromaDB.",
+        help="Your PDFs are parsed page-by-page and indexed in ChromaDB. Replacing/removing files clears old chunks automatically.",
     )
+    # Always sync ChromaDB strictly with the currently uploaded files so stale docs never linger
+    current_upload_names = {f.name for f in (uploaded_pdfs or [])}
+    existing_doc_names = {d["source"] for d in doc_rag.list_documents()}
+    stale_names = existing_doc_names - current_upload_names
+    if stale_names:
+        for stale in stale_names:
+            doc_rag.remove_document(stale)
+        st.session_state.indexed_pdf_sigs = {
+            s
+            for s in st.session_state.indexed_pdf_sigs
+            if not any(f":{stale}:" in s for stale in stale_names)
+        }
+        st.session_state.chat_history = []
+
     if uploaded_pdfs:
         msgs = _index_uploaded_pdfs(uploaded_pdfs, doc_rag, embedding_mode)
         if msgs:
+            st.session_state.chat_history = []
             for m in msgs:
                 st.toast(m)
             st.rerun()

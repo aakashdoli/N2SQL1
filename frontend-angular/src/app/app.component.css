@@ -170,6 +170,17 @@
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.45);
   color: #a7f3d0;
+  gap: 0.35rem;
+}
+
+.pill-x {
+  background: transparent;
+  border: none;
+  color: #a7f3d0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0 0.1rem;
 }
 
 .pill-hybrid {
