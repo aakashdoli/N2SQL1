@@ -17,6 +17,11 @@ __pycache__/
 data/*.db
 data/chroma_db/
 
+# Node.js & Angular artifacts
+node_modules/
+frontend-angular/dist/
+frontend-angular/.angular/
+
 # OS / editor artifacts
 .DS_Store
 Thumbs.db

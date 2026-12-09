@@ -1,0 +1,208 @@
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-title">◆ N2SQL</div>
+      <div class="brand-sub">Angular · Node.js · Dialogflow CX</div>
+    </div>
+
+    <div class="section">
+      <label class="label">LLM Provider</label>
+      <select [(ngModel)]="provider" class="input">
+        <option value="gemini">Google Gemini</option>
+        <option value="bedrock">AWS Bedrock (Claude)</option>
+      </select>
+
+      <label class="label">Routing Mode</label>
+      <select [(ngModel)]="mode" class="input">
+        <option value="auto">Auto (Router)</option>
+        <option value="sql">Force SQL</option>
+        <option value="document">Force PDF Document</option>
+        <option value="hybrid">Hybrid (SQL + PDF)</option>
+      </select>
+    </div>
+
+    <div class="section">
+      <label class="label">Upload PDF to N2SQL</label>
+      <label class="upload-btn">
+        <span>{{ uploading() ? 'Indexing...' : 'Choose PDF file' }}</span>
+        <input type="file" accept=".pdf" (change)="onPdfSelected($event)" hidden />
+      </label>
+      @if (uploadNotice()) {
+        <div class="notice">{{ uploadNotice() }}</div>
+      }
+    </div>
+
+    <details class="section details-box">
+      <summary>Endpoints &amp; Dialogflow CX</summary>
+      <label class="label">Node.js Webhook URL</label>
+      <input [(ngModel)]="webhookUrl" class="input" (blur)="refreshStatus()" />
+
+      <label class="label">Python API URL</label>
+      <input [(ngModel)]="pythonApiUrl" class="input" />
+
+      <div class="divider"></div>
+      <label class="label">Dialogflow CX Project ID</label>
+      <input [(ngModel)]="dfProjectId" class="input" placeholder="my-gcp-project" />
+
+      <label class="label">Dialogflow CX Agent ID</label>
+      <input [(ngModel)]="dfAgentId" class="input" placeholder="uuid-agent-id" />
+
+      <label class="label">Location</label>
+      <input [(ngModel)]="dfLocation" class="input" placeholder="global" />
+
+      <button
+        class="btn-secondary"
+        (click)="mountDialogflowMessenger()"
+        [disabled]="!dfProjectId || !dfAgentId || dfWidgetMounted()"
+      >
+        {{ dfWidgetMounted() ? 'Dialogflow Widget Active' : 'Launch Dialogflow Messenger' }}
+      </button>
+    </details>
+
+    <div class="sidebar-footer">
+      <button class="btn-secondary" (click)="refreshStatus()">Refresh Status</button>
+      <button class="btn-secondary" (click)="clearChat()">Clear Chat</button>
+    </div>
+  </aside>
+
+  <!-- Main Chat Area -->
+  <main class="main">
+    <header class="header">
+      <h1>SQL &amp; Document Assistant</h1>
+      <p>Angular UI → Node.js Express Gateway → N2SQL Python RAG Engine</p>
+
+      <div class="pills">
+        @if (status(); as s) {
+          @if (s.database) {
+            <span class="pill pill-sql">SQL · {{ s.database }} ({{ s.tables.length }} tables)</span>
+          }
+          @if (s.documents.length > 0) {
+            <span class="pill pill-doc">
+              PDF · {{ s.documents.length }} indexed
+            </span>
+          } @else {
+            <span class="pill pill-muted">No PDFs uploaded</span>
+          }
+        } @else if (statusError()) {
+          <span class="pill pill-err">{{ statusError() }}</span>
+        }
+      </div>
+    </header>
+
+    <section class="messages">
+      @if (messages().length === 0) {
+        <div class="empty-state">
+          Ask a question about your SQL tables or uploaded PDF documents below.
+        </div>
+      }
+
+      @for (msg of messages(); track msg.id) {
+        <div class="msg" [class.msg-user]="msg.role === 'user'" [class.msg-bot]="msg.role === 'assistant'">
+          @if (msg.role === 'user') {
+            <div class="bubble user-bubble">{{ msg.text }}</div>
+          } @else {
+            <div class="bubble bot-bubble">
+              @if (msg.route) {
+                <div class="meta-row">
+                  <span
+                    class="pill"
+                    [class.pill-sql]="msg.route === 'sql'"
+                    [class.pill-doc]="msg.route === 'document'"
+                    [class.pill-hybrid]="msg.route === 'hybrid'"
+                  >
+                    {{ msg.route | uppercase }}
+                    @if (msg.confidence !== undefined) {
+                      · {{ formatPercent(msg.confidence) }}%
+                    }
+                  </span>
+                  @if (msg.tablesUsed?.length) {
+                    <span class="pill pill-muted">
+                      Schema RAG: {{ msg.tablesUsed?.join(', ') }}
+                      @if (msg.tokenSavingsPct) {
+                        ({{ msg.tokenSavingsPct }}% fewer tokens)
+                      }
+                    </span>
+                  }
+                </div>
+              }
+
+              @if (msg.error) {
+                <div class="error-box">{{ msg.error }}</div>
+              } @else {
+                <div class="answer-text">{{ msg.text }}</div>
+
+                @if (msg.sql) {
+                  <details class="drawer">
+                    <summary>View generated SQL</summary>
+                    <pre class="sql-code">{{ msg.sql }}</pre>
+                  </details>
+                }
+
+                @if (msg.rows && msg.rows.length > 0 && msg.columns) {
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          @for (col of msg.columns; track col) {
+                            <th>{{ col }}</th>
+                          }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of msg.rows; track $index) {
+                          <tr>
+                            @for (col of msg.columns; track col) {
+                              <td>{{ row[col] }}</td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="row-count">Returned {{ msg.rowCount }} row(s)</div>
+                }
+
+                @if (msg.citations && msg.citations.length > 0) {
+                  <details class="drawer">
+                    <summary>
+                      View source ({{ msg.citations[0].source }} p.{{ msg.citations[0].page }})
+                    </summary>
+                    @for (c of msg.citations; track $index) {
+                      <div class="citation">
+                        <div class="citation-head">
+                          {{ c.source }} · Page {{ c.page }} · {{ formatPercent(c.score) }}% match
+                        </div>
+                        <div class="citation-body">{{ c.text }}</div>
+                      </div>
+                    }
+                  </details>
+                }
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="msg msg-bot">
+          <div class="bubble bot-bubble muted">Thinking...</div>
+        </div>
+      }
+    </section>
+
+    <form class="composer" (ngSubmit)="sendMessage()">
+      <input
+        type="text"
+        class="composer-input"
+        name="question"
+        [(ngModel)]="question"
+        placeholder="Ask a question about your database or uploaded PDFs..."
+        [disabled]="loading()"
+      />
+      <button type="submit" class="btn-primary" [disabled]="loading() || !question.trim()">
+        Send
+      </button>
+    </form>
+  </main>
+</div>
