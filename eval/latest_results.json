@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-09T12:33:03.050957+00:00",
+  "timestamp": "2026-12-09T12:53:26.434028+00:00",
   "mode": "retrieval_only",
   "model": null,
   "embedding_mode": "local",
@@ -12,7 +12,7 @@
     "router_accuracy_pct": 100.0,
     "schema_table_recall_pct": 100.0,
     "schema_exact_match_pct": 100.0,
-    "avg_prompt_token_savings_pct": 68.3,
+    "avg_prompt_token_savings_pct": 68.4,
     "sql_accuracy_with_rag_pct": null,
     "sql_accuracy_without_rag_pct": null,
     "doc_page_hit_at_1_pct": 100.0,
@@ -64,13 +64,13 @@
       "retrieved_tables": [
         "stores",
         "employees",
-        "inventory"
+        "menu_items"
       ],
       "table_recall": 1.0,
       "all_expected_tables_found": true,
-      "rag_prompt_tokens": 488,
+      "rag_prompt_tokens": 461,
       "full_prompt_tokens": 1488,
-      "token_savings_pct": 67.2,
+      "token_savings_pct": 69.0,
       "reference_sql": "SELECT store_name, monthly_rent_usd FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;",
       "sql_with_rag": null,
       "sql_with_rag_correct": null,
@@ -288,14 +288,14 @@
       ],
       "retrieved_tables": [
         "orders",
-        "inventory",
+        "marketing_campaigns",
         "stores"
       ],
       "table_recall": 1.0,
       "all_expected_tables_found": true,
-      "rag_prompt_tokens": 528,
+      "rag_prompt_tokens": 537,
       "full_prompt_tokens": 1488,
-      "token_savings_pct": 64.5,
+      "token_savings_pct": 63.9,
       "reference_sql": "SELECT s.region, ROUND(SUM(o.total_usd), 2) AS total_revenue FROM orders o JOIN stores s ON o.store_id = s.store_id WHERE o.status = 'Completed' GROUP BY s.region ORDER BY total_revenue DESC;",
       "sql_with_rag": null,
       "sql_with_rag_correct": null,
@@ -375,13 +375,13 @@
       "retrieved_tables": [
         "customers",
         "orders",
-        "support_tickets"
+        "stores"
       ],
       "table_recall": 1.0,
       "all_expected_tables_found": true,
-      "rag_prompt_tokens": 499,
+      "rag_prompt_tokens": 497,
       "full_prompt_tokens": 1488,
-      "token_savings_pct": 66.5,
+      "token_savings_pct": 66.6,
       "reference_sql": "SELECT city, SUM(total_points) AS total_city_points FROM customers GROUP BY city ORDER BY total_city_points DESC LIMIT 1;",
       "sql_with_rag": null,
       "sql_with_rag_correct": null,
@@ -688,7 +688,7 @@
       "retrieved_sources": [
         "company_handbook.pdf:p6",
         "company_handbook.pdf:p6",
-        "company_handbook.pdf:p2"
+        "company_handbook.pdf:p6"
       ],
       "page_hit_at_1": true,
       "page_hit_at_k": true,

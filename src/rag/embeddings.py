@@ -38,6 +38,24 @@ def _simple_stem(token: str) -> str:
     return token
 
 
+_SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("receiver", "beneficiary", "recipient", "payee"),
+    ("sender", "remitter", "payer"),
+    ("amount", "total", "sum", "value", "rupee", "usd"),
+    ("revenue", "sales", "income"),
+    ("employee", "staff", "crew", "worker"),
+    ("supplier", "vendor", "provider"),
+    ("refund", "reimbursement", "return"),
+    ("price", "cost", "charge", "fee"),
+    ("account", "ac", "acct"),
+)
+_SYNONYM_MAP: dict[str, str] = {
+    _simple_stem(word): group[0]
+    for group in _SYNONYM_GROUPS
+    for word in group
+}
+
+
 class LocalSemanticEmbeddingFunction(EmbeddingFunction[Documents]):
     """Deterministic local dense embedding function using signed feature hashing.
 
@@ -74,9 +92,12 @@ class LocalSemanticEmbeddingFunction(EmbeddingFunction[Documents]):
             sign = 1.0 if (digest[4] & 1) == 0 else -1.0
             vec[val % self.dim] += sign * weight
 
-        # Word unigrams (highest weight)
+        # Word unigrams (highest weight) + canonical synonym concept
         for tok in tokens:
             _add_feature(f"w:{tok}", 2.0)
+            canon = _SYNONYM_MAP.get(tok)
+            if canon:
+                _add_feature(f"syn:{canon}", 1.8)
             # Subword 4-grams for partial/morphological matching
             if len(tok) >= 4:
                 padded = f"<{tok}>"
