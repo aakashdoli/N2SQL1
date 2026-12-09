@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from google import genai
 from google.genai import types
+
+from src.bedrock import (
+    BEDROCK_CLAUDE_MODELS,
+    DEFAULT_BEDROCK_MODEL,
+    BedrockClient,
+    create_bedrock_client,
+)
 
 DEFAULT_MODEL = "gemini-2.5-flash"
 AVAILABLE_MODELS = (
@@ -13,6 +21,8 @@ AVAILABLE_MODELS = (
     "gemini-2.5-pro",
     "gemini-2.5-flash-lite",
 )
+
+PROVIDERS = ("gemini", "bedrock")
 
 _CODE_FENCE_RE = re.compile(r"```(?:sql)?\s*\n?(.*?)```", re.IGNORECASE | re.DOTALL)
 
@@ -88,13 +98,51 @@ def _format_history_context(history: list[dict] | None, max_turns: int = 3) -> s
     return "\n".join(lines) + "\n\n"
 
 
+def generate_text(
+    client: Any,
+    prompt: str,
+    *,
+    model: str = DEFAULT_MODEL,
+    system_instruction: str | None = None,
+    temperature: float = 0.1,
+    max_output_tokens: int = 1024,
+    json_mode: bool = False,
+) -> str:
+    """Unified text generation supporting both Google Gemini and AWS Bedrock (Claude)."""
+    if isinstance(client, BedrockClient):
+        return client.generate(
+            prompt,
+            model=model,
+            system_instruction=system_instruction,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            json_mode=json_mode,
+        )
+
+    config_kwargs: dict[str, Any] = {
+        "temperature": temperature,
+        "max_output_tokens": max_output_tokens,
+    }
+    if system_instruction:
+        config_kwargs["system_instruction"] = system_instruction
+    if json_mode:
+        config_kwargs["response_mime_type"] = "application/json"
+
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(**config_kwargs),
+    )
+    return _extract_response_text(response)
+
+
 def natural_language_to_sql(
     question: str,
     schema: str,
     samples: str,
     *,
     api_key: str | None = None,
-    client: genai.Client | None = None,
+    client: genai.Client | BedrockClient | None = None,
     model: str = DEFAULT_MODEL,
     history: list[dict] | None = None,
 ) -> str:
@@ -105,32 +153,29 @@ def natural_language_to_sql(
         schema: Text description of the database schema.
         samples: Sample rows from each table for context.
         api_key: Google Gemini API key (used if `client` is not provided).
-        client: Optional pre-configured `genai.Client`.
-        model: Gemini model name to use.
+        client: Pre-configured Gemini `genai.Client` or AWS `BedrockClient`.
+        model: Model name / Bedrock model ID to use.
         history: Optional recent chat history for follow-up questions.
 
     Returns:
         A cleaned SQL query string.
     """
-    genai_client = client or create_client(api_key or "")
+    llm_client = client or create_client(api_key or "")
     system_instruction = SYSTEM_PROMPT.format(schema=schema, samples=samples)
     history_prefix = _format_history_context(history)
     user_prompt = f"{history_prefix}Current question: {question}" if history_prefix else question
 
-    response = genai_client.models.generate_content(
+    raw_sql = generate_text(
+        llm_client,
+        user_prompt,
         model=model,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=0.1,
-            max_output_tokens=1024,
-        ),
+        system_instruction=system_instruction,
+        temperature=0.1,
+        max_output_tokens=1024,
     )
-
-    raw_sql = _extract_response_text(response)
     cleaned = _clean_sql(raw_sql)
     if not cleaned:
-        raise RuntimeError("Gemini did not produce a valid SQL query.")
+        raise RuntimeError("Model did not produce a valid SQL query.")
     return cleaned
 
 
@@ -142,25 +187,11 @@ def explain_results(
     total_rows: int | None = None,
     doc_context: str | None = None,
     api_key: str | None = None,
-    client: genai.Client | None = None,
+    client: genai.Client | BedrockClient | None = None,
     model: str = DEFAULT_MODEL,
 ) -> str:
-    """Generate a plain-English explanation of query results (optionally with PDF context).
-
-    Args:
-        question: The original user question.
-        sql: The SQL query that was executed.
-        results_preview: String representation of the preview rows.
-        total_rows: Total number of rows returned by the query (for accurate summaries).
-        doc_context: Optional PDF document excerpts for hybrid SQL + Document answers.
-        api_key: Google Gemini API key (used if `client` is not provided).
-        client: Optional pre-configured `genai.Client`.
-        model: Gemini model name to use.
-
-    Returns:
-        A concise plain-English summary of what the data shows.
-    """
-    genai_client = client or create_client(api_key or "")
+    """Generate a plain-English explanation of query results (optionally with PDF context)."""
+    llm_client = client or create_client(api_key or "")
     row_note = f"Total rows returned: {total_rows}\n" if total_rows is not None else ""
     doc_section = f"\nRelevant PDF Document Excerpts:\n{doc_context}\n" if doc_context else ""
 
@@ -183,16 +214,14 @@ def explain_results(
             "the PDF excerpts directly, without adding inline filename/page brackets."
         )
 
-    response = genai_client.models.generate_content(
+    return generate_text(
+        llm_client,
+        prompt,
         model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=system_msg,
-            temperature=0.3,
-            max_output_tokens=512,
-        ),
+        system_instruction=system_msg,
+        temperature=0.3,
+        max_output_tokens=512,
     )
-    return _extract_response_text(response)
 
 
 def _clean_sql(sql: str) -> str:

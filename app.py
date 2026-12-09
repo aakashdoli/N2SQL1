@@ -13,6 +13,14 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
+from src.bedrock import (
+    BEDROCK_CLAUDE_MODELS,
+    BEDROCK_REGIONS,
+    DEFAULT_BEDROCK_MODEL,
+    DEFAULT_BEDROCK_REGION,
+    create_bedrock_client,
+    has_aws_credentials,
+)
 from src.database import (
     DB_DIR,
     ReadOnlyQueryError,
@@ -259,13 +267,29 @@ def get_schema_rag(
     db_path: str,
     mtime: float,
     embedding_mode: str,
-    api_key_hash: str,
+    creds_hash: str,
     api_key: str,
+    aws_region: str,
+    aws_access_key_id: str,
+    aws_secret_access_key: str,
+    aws_session_token: str,
 ) -> SchemaRAG:
     """Create and cache an in-memory ChromaDB SchemaRAG index for the active database."""
-    del mtime, api_key_hash
+    del mtime, creds_hash
     try:
-        ef = get_embedding_function(embedding_mode, api_key=api_key or None)
+        bedrock_client = (
+            create_bedrock_client(
+                region_name=aws_region,
+                aws_access_key_id=aws_access_key_id or None,
+                aws_secret_access_key=aws_secret_access_key or None,
+                aws_session_token=aws_session_token or None,
+            )
+            if embedding_mode == "bedrock"
+            else None
+        )
+        ef = get_embedding_function(
+            embedding_mode, api_key=api_key or None, bedrock_client=bedrock_client
+        )
         rag = SchemaRAG(persist_dir=None, embedding_function=ef)
         rag.index_database(db_path)
         return rag
@@ -277,11 +301,31 @@ def get_schema_rag(
 
 
 @st.cache_resource(show_spinner=False)
-def get_doc_rag(embedding_mode: str, api_key_hash: str, api_key: str) -> DocumentRAG:
+def get_doc_rag(
+    embedding_mode: str,
+    creds_hash: str,
+    api_key: str,
+    aws_region: str,
+    aws_access_key_id: str,
+    aws_secret_access_key: str,
+    aws_session_token: str,
+) -> DocumentRAG:
     """Create and cache the user-only in-memory ChromaDB DocumentRAG store."""
-    del api_key_hash
+    del creds_hash
     try:
-        ef = get_embedding_function(embedding_mode, api_key=api_key or None)
+        bedrock_client = (
+            create_bedrock_client(
+                region_name=aws_region,
+                aws_access_key_id=aws_access_key_id or None,
+                aws_secret_access_key=aws_secret_access_key or None,
+                aws_session_token=aws_session_token or None,
+            )
+            if embedding_mode == "bedrock"
+            else None
+        )
+        ef = get_embedding_function(
+            embedding_mode, api_key=api_key or None, bedrock_client=bedrock_client
+        )
         return DocumentRAG(
             persist_dir=None,
             embedding_function=ef,
@@ -449,12 +493,55 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    api_key = st.text_input(
-        "Gemini API Key",
-        type="password",
-        value=os.getenv("GOOGLE_API_KEY", ""),
-        placeholder="Paste key from aistudio.google.com",
+    provider_label = st.selectbox(
+        "LLM Provider",
+        options=["Google Gemini", "AWS Bedrock (Claude)"],
+        index=0,
     )
+    provider = "bedrock" if provider_label.startswith("AWS Bedrock") else "gemini"
+
+    api_key = ""
+    aws_region = DEFAULT_BEDROCK_REGION
+    aws_access_key_id = ""
+    aws_secret_access_key = ""
+    aws_session_token = ""
+
+    if provider == "gemini":
+        api_key = st.text_input(
+            "Gemini API Key",
+            type="password",
+            value=os.getenv("GOOGLE_API_KEY", ""),
+            placeholder="Paste key from aistudio.google.com",
+        )
+    else:
+        default_reg_idx = (
+            BEDROCK_REGIONS.index(DEFAULT_BEDROCK_REGION)
+            if DEFAULT_BEDROCK_REGION in BEDROCK_REGIONS
+            else 0
+        )
+        aws_region = st.selectbox(
+            "AWS Region",
+            options=list(BEDROCK_REGIONS),
+            index=default_reg_idx,
+        )
+        aws_access_key_id = st.text_input(
+            "AWS Access Key ID",
+            value=os.getenv("AWS_ACCESS_KEY_ID", ""),
+            placeholder="Optional if ~/.aws or IAM is configured",
+        )
+        aws_secret_access_key = st.text_input(
+            "AWS Secret Access Key",
+            type="password",
+            value=os.getenv("AWS_SECRET_ACCESS_KEY", ""),
+            placeholder="Optional if ~/.aws or IAM is configured",
+        )
+        if has_aws_credentials(
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+        ):
+            st.caption(f"AWS credentials ready ({aws_region})")
+        else:
+            st.caption("Enter AWS keys or configure ~/.aws/credentials.")
 
     st.divider()
 
@@ -521,14 +608,31 @@ with st.sidebar:
 
     # Advanced settings tucked neatly into one expander so sidebar stays minimal
     with st.expander("Advanced Settings", expanded=False):
-        selected_model = st.selectbox(
-            "Gemini Model",
-            options=list(AVAILABLE_MODELS),
-            index=AVAILABLE_MODELS.index(DEFAULT_MODEL),
-        )
+        if provider == "gemini":
+            selected_model = st.selectbox(
+                "Model",
+                options=list(AVAILABLE_MODELS),
+                index=AVAILABLE_MODELS.index(DEFAULT_MODEL),
+            )
+        else:
+            selected_model = st.selectbox(
+                "Claude Model (Bedrock)",
+                options=list(BEDROCK_CLAUDE_MODELS),
+                index=BEDROCK_CLAUDE_MODELS.index(DEFAULT_BEDROCK_MODEL),
+            )
+            aws_session_token = st.text_input(
+                "AWS Session Token (optional)",
+                type="password",
+                value=os.getenv("AWS_SESSION_TOKEN", ""),
+            )
+
         embed_choice = st.selectbox(
             "Vector Embeddings",
-            options=["Local (Fast & Offline)", "Gemini Embeddings (API)"],
+            options=[
+                "Local (Fast & Offline)",
+                "Gemini Embeddings (API)",
+                "AWS Bedrock Titan v2 (API)",
+            ],
             index=0,
         )
         use_schema_rag = st.toggle(
@@ -555,8 +659,21 @@ with st.sidebar:
             index=0,
         )
 
-    embedding_mode = "gemini" if (embed_choice.startswith("Gemini") and api_key) else "local"
-    api_key_hash = _bytes_digest(api_key.encode("utf-8")) if api_key else "none"
+    has_aws_creds = has_aws_credentials(
+        aws_access_key_id=aws_access_key_id,
+        aws_secret_access_key=aws_secret_access_key,
+    )
+    has_llm_creds = has_aws_creds if provider == "bedrock" else bool(api_key)
+
+    if embed_choice.startswith("AWS Bedrock") and has_aws_creds:
+        embedding_mode = "bedrock"
+    elif embed_choice.startswith("Gemini") and api_key:
+        embedding_mode = "gemini"
+    else:
+        embedding_mode = "local"
+
+    creds_sig = f"{provider}:{aws_region}:{api_key}:{aws_access_key_id}"
+    creds_hash = _bytes_digest(creds_sig.encode("utf-8"))
 
     # Load DB metadata & Schema RAG
     full_schema = ""
@@ -571,7 +688,15 @@ with st.sidebar:
         )
         if use_schema_rag and table_meta:
             schema_rag = get_schema_rag(
-                st.session_state.db_path, mtime, embedding_mode, api_key_hash, api_key
+                st.session_state.db_path,
+                mtime,
+                embedding_mode,
+                creds_hash,
+                api_key,
+                aws_region,
+                aws_access_key_id,
+                aws_secret_access_key,
+                aws_session_token,
             )
 
         with st.expander(f"Schema ({_plural(len(table_meta), 'table')})", expanded=False):
@@ -580,12 +705,36 @@ with st.sidebar:
                 st.caption(", ".join(f"`{c['name']}`" for c in tbl["columns"]))
 
     # User-only Document RAG (zero preloaded sample PDFs)
-    doc_rag = get_doc_rag(embedding_mode, api_key_hash, api_key)
+    doc_rag = get_doc_rag(
+        embedding_mode,
+        creds_hash,
+        api_key,
+        aws_region,
+        aws_access_key_id,
+        aws_secret_access_key,
+        aws_session_token,
+    )
 
     st.divider()
     if st.button("Clear Chat", width="stretch"):
         st.session_state.chat_history = []
         st.rerun()
+
+
+def _build_active_llm_client():
+    """Build the active LLM client (Google Gemini or AWS Bedrock Claude) if configured."""
+    if provider == "bedrock":
+        if not has_llm_creds:
+            return None
+        return create_bedrock_client(
+            region_name=aws_region,
+            aws_access_key_id=aws_access_key_id or None,
+            aws_secret_access_key=aws_secret_access_key or None,
+            aws_session_token=aws_session_token or None,
+        )
+    if not api_key:
+        return None
+    return create_client(api_key)
 
 
 # ---------------------------------------------------------------------------
@@ -631,13 +780,18 @@ with tab_chat:
     if not has_db and not has_docs:
         st.info("Upload a PDF in the **Documents** tab or upload a CSV / SQLite file in the sidebar to begin.")
     else:
-        if not api_key:
+        if not has_llm_creds:
+            cred_hint = (
+                "Configure AWS credentials in the sidebar (or ~/.aws/credentials)"
+                if provider == "bedrock"
+                else "Add a Gemini API key in the sidebar"
+            )
             st.caption(
-                "Add a Gemini API key in the sidebar for SQL generation and AI summaries. "
-                "PDF semantic search works offline without a key."
+                f"{cred_hint} for SQL generation and AI summaries. "
+                "PDF semantic search works offline without credentials."
             )
 
-        client = create_client(api_key) if api_key else None
+        client = _build_active_llm_client()
         all_table_names = [t["name"] for t in table_meta]
         doc_names = [d["source"] for d in indexed_docs]
 
@@ -738,10 +892,10 @@ with tab_chat:
                     if client is None:
                         entry["answer"] = (
                             "Top matching excerpts from your uploaded PDFs are shown below. "
-                            "Add a Gemini API key in the sidebar for a synthesized AI answer."
+                            "Configure your LLM provider in the sidebar for a synthesized AI answer."
                         )
                     else:
-                        with st.spinner("Generating cited answer..."):
+                        with st.spinner("Generating answer..."):
                             try:
                                 entry["answer"] = doc_rag.answer_question(
                                     question,
@@ -756,7 +910,9 @@ with tab_chat:
                     if not has_db:
                         entry["error"] = "No SQL database selected."
                     elif client is None:
-                        entry["error"] = "Enter your Gemini API key in the sidebar to run SQL queries."
+                        entry["error"] = (
+                            "Configure your LLM provider credentials in the sidebar to run SQL queries."
+                        )
                     else:
                         db_path = st.session_state.db_path
                         prompt_schema = full_schema
@@ -899,20 +1055,23 @@ with tab_docs:
             if not hits:
                 st.info("No matching excerpts found.")
             else:
-                if api_key:
-                    with st.spinner("Generating cited answer..."):
+                active_doc_client = _build_active_llm_client()
+                if active_doc_client is not None:
+                    with st.spinner("Generating answer..."):
                         try:
-                            client = create_client(api_key)
                             ai_answer = _strip_inline_citations(
                                 doc_rag.answer_question(
-                                    pdf_query, hits, client=client, model=selected_model
+                                    pdf_query,
+                                    hits,
+                                    client=active_doc_client,
+                                    model=selected_model,
                                 )
                             )
                             st.markdown(ai_answer)
                         except Exception as err:
                             st.warning(f"Could not synthesize answer: {err}")
                 else:
-                    st.caption("Showing top semantic matches (add a Gemini API key for an AI summary).")
+                    st.caption("Showing top semantic matches (configure an LLM provider for an AI summary).")
 
                 _render_citations(
                     [
@@ -924,7 +1083,7 @@ with tab_docs:
                         }
                         for c in hits
                     ],
-                    expanded=not bool(api_key),
+                    expanded=not has_llm_creds,
                 )
 
         st.markdown("#### Uploaded Documents")
@@ -987,10 +1146,15 @@ with tab_eval:
             width="stretch",
         )
     with col_btn2:
+        live_btn_label = (
+            "Run Full Live Eval · AWS Bedrock Claude (With vs Without RAG)"
+            if provider == "bedrock"
+            else "Run Full Live Eval · Gemini (With vs Without RAG)"
+        )
         run_live = st.button(
-            "Run Full Live Gemini Eval (SQL With vs Without RAG)",
+            live_btn_label,
             type="primary",
-            disabled=not api_key,
+            disabled=not has_llm_creds,
             width="stretch",
         )
 
@@ -1003,7 +1167,12 @@ with tab_eval:
         try:
             report = run_evaluation(
                 mode="full" if run_live else "retrieval_only",
+                provider=provider,
                 api_key=api_key or None,
+                aws_region=aws_region,
+                aws_access_key_id=aws_access_key_id or None,
+                aws_secret_access_key=aws_secret_access_key or None,
+                aws_session_token=aws_session_token or None,
                 model=selected_model,
                 embedding_mode=embedding_mode,
                 schema_top_k=schema_top_k,
