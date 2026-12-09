@@ -236,6 +236,10 @@
   color: #94a3b8;
 }
 
+.answer-text {
+  white-space: pre-wrap;
+}
+
 .error-box {
   color: #fecaca;
   font-size: 0.86rem;

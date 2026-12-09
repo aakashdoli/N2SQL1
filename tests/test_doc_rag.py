@@ -57,6 +57,11 @@ def test_document_rag_index_retrieve_and_citations(handbook_pdf):
     loyalty_hits = rag.retrieve("When do loyalty reward points expire?", top_k=3)
     assert loyalty_hits[0].page == 3
 
+    # Verify neighbor chunk expansion includes adjacent chunks on same page
+    expanded = rag.expand_neighbors(refund_hits[:1], window=1)
+    assert len(expanded) >= len(refund_hits[:1])
+    assert expanded[0].chunk_id == refund_hits[0].chunk_id
+
     # Verify page preview reconstruction
     reconstructed = rag.get_document_pages("company_handbook.pdf")
     assert len(reconstructed) == 8

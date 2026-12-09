@@ -866,6 +866,7 @@ with tab_chat:
                 }
 
                 retrieved_chunks = []
+                context_chunks = []
                 doc_excerpts_text = ""
                 if decision.route in ("document", "hybrid"):
                     if not has_docs:
@@ -874,6 +875,7 @@ with tab_chat:
                     else:
                         with st.spinner("Searching uploaded PDFs..."):
                             retrieved_chunks = doc_rag.retrieve(question, top_k=doc_top_k)
+                            context_chunks = doc_rag.expand_neighbors(retrieved_chunks, window=1)
                             entry["citations"] = [
                                 {
                                     "source": c.source,
@@ -885,7 +887,7 @@ with tab_chat:
                             ]
                             doc_excerpts_text = "\n\n".join(
                                 f"[Source: {c.source}, Page {c.page}]\n{c.text}"
-                                for c in retrieved_chunks
+                                for c in context_chunks
                             )
 
                 if decision.route == "document" and not entry["error"]:
@@ -899,7 +901,7 @@ with tab_chat:
                             try:
                                 entry["answer"] = doc_rag.answer_question(
                                     question,
-                                    retrieved_chunks,
+                                    context_chunks,
                                     client=client,
                                     model=selected_model,
                                 )
@@ -1059,10 +1061,11 @@ with tab_docs:
                 if active_doc_client is not None:
                     with st.spinner("Generating answer..."):
                         try:
+                            context_hits = doc_rag.expand_neighbors(hits, window=1)
                             ai_answer = _strip_inline_citations(
                                 doc_rag.answer_question(
                                     pdf_query,
-                                    hits,
+                                    context_hits,
                                     client=active_doc_client,
                                     model=selected_model,
                                 )
