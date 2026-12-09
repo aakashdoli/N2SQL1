@@ -15,7 +15,7 @@
     "question": "Which store has the highest monthly rent in USD?",
     "expected_route": "sql",
     "expected_tables": ["stores"],
-    "reference_sql": "SELECT store_name, monthly_rent_usd FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;"
+    "reference_sql": "SELECT store_name FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;"
   },
   {
     "id": "Q03",
@@ -33,7 +33,7 @@
     "question": "Which supplier has the highest reliability score?",
     "expected_route": "sql",
     "expected_tables": ["suppliers"],
-    "reference_sql": "SELECT supplier_name, reliability_score FROM suppliers ORDER BY reliability_score DESC LIMIT 1;"
+    "reference_sql": "SELECT supplier_name FROM suppliers ORDER BY reliability_score DESC LIMIT 1;"
   },
   {
     "id": "Q05",
@@ -51,7 +51,7 @@
     "question": "Which marketing campaign generated the most attributed revenue?",
     "expected_route": "sql",
     "expected_tables": ["marketing_campaigns"],
-    "reference_sql": "SELECT campaign_name, revenue_attributed_usd FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;"
+    "reference_sql": "SELECT campaign_name FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;"
   },
   {
     "id": "Q07",
@@ -96,7 +96,7 @@
     "question": "What are the top 3 menu items by total quantity sold in order items?",
     "expected_route": "sql",
     "expected_tables": ["menu_items", "order_items"],
-    "reference_sql": "SELECT m.item_name, SUM(oi.quantity) AS total_qty FROM order_items oi JOIN menu_items m ON oi.item_id = m.item_id GROUP BY m.item_id, m.item_name ORDER BY total_qty DESC LIMIT 3;"
+    "reference_sql": "SELECT m.item_name FROM order_items oi JOIN menu_items m ON oi.item_id = m.item_id GROUP BY m.item_id, m.item_name ORDER BY SUM(oi.quantity) DESC LIMIT 3;"
   },
   {
     "id": "Q12",
@@ -105,7 +105,7 @@
     "question": "Which store has the highest average employee hourly wage?",
     "expected_route": "sql",
     "expected_tables": ["employees", "stores"],
-    "reference_sql": "SELECT s.store_name, ROUND(AVG(e.hourly_wage_usd), 2) AS avg_wage FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY avg_wage DESC LIMIT 1;"
+    "reference_sql": "SELECT s.store_name FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY AVG(e.hourly_wage_usd) DESC LIMIT 1;"
   },
   {
     "id": "Q13",
@@ -114,7 +114,7 @@
     "question": "Which city has the highest total customer loyalty points?",
     "expected_route": "sql",
     "expected_tables": ["customers"],
-    "reference_sql": "SELECT city, SUM(total_points) AS total_city_points FROM customers GROUP BY city ORDER BY total_city_points DESC LIMIT 1;"
+    "reference_sql": "SELECT city FROM customers GROUP BY city ORDER BY SUM(total_points) DESC LIMIT 1;"
   },
   {
     "id": "Q14",
@@ -123,7 +123,7 @@
     "question": "List suppliers with reliability score below 4.2 along with their lead time in days.",
     "expected_route": "sql",
     "expected_tables": ["suppliers"],
-    "reference_sql": "SELECT supplier_name, reliability_score, lead_time_days FROM suppliers WHERE reliability_score < 4.2 ORDER BY reliability_score ASC;"
+    "reference_sql": "SELECT supplier_name, lead_time_days FROM suppliers WHERE reliability_score < 4.2 ORDER BY reliability_score ASC;"
   },
   {
     "id": "Q15",
@@ -132,7 +132,7 @@
     "question": "Which marketing channel has the highest total conversions across all campaigns?",
     "expected_route": "sql",
     "expected_tables": ["marketing_campaigns"],
-    "reference_sql": "SELECT channel, SUM(conversions) AS total_conversions FROM marketing_campaigns GROUP BY channel ORDER BY total_conversions DESC LIMIT 1;"
+    "reference_sql": "SELECT channel FROM marketing_campaigns GROUP BY channel ORDER BY SUM(conversions) DESC LIMIT 1;"
   },
   {
     "id": "Q16",

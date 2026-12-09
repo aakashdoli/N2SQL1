@@ -1,7 +1,8 @@
 {
-  "timestamp": "2026-12-09T12:53:26.434028+00:00",
-  "mode": "retrieval_only",
-  "model": null,
+  "timestamp": "2026-12-09T17:39:03.171721+00:00",
+  "mode": "full",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
   "embedding_mode": "local",
   "schema_top_k": 3,
   "doc_top_k": 3,
@@ -13,12 +14,12 @@
     "schema_table_recall_pct": 100.0,
     "schema_exact_match_pct": 100.0,
     "avg_prompt_token_savings_pct": 68.4,
-    "sql_accuracy_with_rag_pct": null,
-    "sql_accuracy_without_rag_pct": null,
+    "sql_accuracy_with_rag_pct": 100.0,
+    "sql_accuracy_without_rag_pct": 100.0,
     "doc_page_hit_at_1_pct": 100.0,
     "doc_page_hit_at_k_pct": 100.0,
     "doc_mrr": 1.0,
-    "doc_answer_accuracy_pct": null
+    "doc_answer_accuracy_pct": 73.3
   },
   "results": [
     {
@@ -44,10 +45,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 71.0,
       "reference_sql": "SELECT loyalty_tier, COUNT(*) AS customer_count FROM customers GROUP BY loyalty_tier ORDER BY customer_count DESC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT loyalty_tier, COUNT(*) AS customer_count FROM customers GROUP BY loyalty_tier;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT loyalty_tier, COUNT(*) AS customer_count FROM customers GROUP BY loyalty_tier;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q02",
@@ -57,7 +58,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "stores"
       ],
@@ -71,11 +72,11 @@
       "rag_prompt_tokens": 461,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 69.0,
-      "reference_sql": "SELECT store_name, monthly_rent_usd FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT store_name FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;",
+      "sql_with_rag": "SELECT store_name FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT store_name FROM stores ORDER BY monthly_rent_usd DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q03",
@@ -85,7 +86,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "menu_items"
       ],
@@ -100,10 +101,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 72.5,
       "reference_sql": "SELECT COUNT(*) AS veg_count FROM menu_items WHERE is_vegetarian = 1 AND is_active = 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT COUNT(*) AS total_active_vegetarian FROM menu_items WHERE is_vegetarian = 1 AND is_active = 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT COUNT(*) AS total FROM menu_items WHERE is_vegetarian = 1 AND is_active = 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q04",
@@ -113,7 +114,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "suppliers"
       ],
@@ -127,11 +128,11 @@
       "rag_prompt_tokens": 492,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 66.9,
-      "reference_sql": "SELECT supplier_name, reliability_score FROM suppliers ORDER BY reliability_score DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT supplier_name FROM suppliers ORDER BY reliability_score DESC LIMIT 1;",
+      "sql_with_rag": "SELECT supplier_name FROM suppliers ORDER BY reliability_score DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT supplier_name FROM suppliers ORDER BY reliability_score DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q05",
@@ -141,7 +142,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "employees"
       ],
@@ -156,10 +157,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 72.5,
       "reference_sql": "SELECT role, ROUND(AVG(hourly_wage_usd), 2) AS avg_wage FROM employees GROUP BY role ORDER BY avg_wage DESC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT role, AVG(hourly_wage_usd) AS avg_hourly_wage FROM employees GROUP BY role;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT role, AVG(hourly_wage_usd) AS avg_hourly_wage FROM employees GROUP BY role;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q06",
@@ -169,7 +170,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "marketing_campaigns"
       ],
@@ -183,11 +184,11 @@
       "rag_prompt_tokens": 462,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 69.0,
-      "reference_sql": "SELECT campaign_name, revenue_attributed_usd FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT campaign_name FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;",
+      "sql_with_rag": "SELECT campaign_name FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT campaign_name FROM marketing_campaigns ORDER BY revenue_attributed_usd DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q07",
@@ -197,7 +198,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "support_tickets"
       ],
@@ -212,10 +213,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 68.2,
       "reference_sql": "SELECT priority, ROUND(AVG(resolution_hours), 2) AS avg_hours FROM support_tickets GROUP BY priority ORDER BY avg_hours ASC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT priority, AVG(resolution_hours) AS avg_resolution_hours FROM support_tickets GROUP BY priority;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT priority, AVG(resolution_hours) AS avg_resolution_hours FROM support_tickets GROUP BY priority;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q08",
@@ -225,7 +226,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "orders"
       ],
@@ -240,10 +241,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 68.3,
       "reference_sql": "SELECT channel, COUNT(*) AS order_count FROM orders WHERE status = 'Completed' GROUP BY channel ORDER BY order_count DESC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT channel, COUNT(*) AS completed_orders_count FROM orders WHERE status = 'Completed' GROUP BY channel;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT channel, COUNT(*) AS total_completed_orders FROM orders WHERE status = 'Completed' GROUP BY channel;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q09",
@@ -253,7 +254,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "inventory"
       ],
@@ -268,10 +269,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 65.5,
       "reference_sql": "SELECT COUNT(*) AS low_stock_count FROM inventory WHERE stock_kg < reorder_level_kg;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT COUNT(*) AS total FROM inventory WHERE stock_kg < reorder_level_kg;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT COUNT(*) AS total FROM inventory WHERE stock_kg < reorder_level_kg;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q10",
@@ -281,7 +282,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "orders",
         "stores"
@@ -297,10 +298,10 @@
       "full_prompt_tokens": 1488,
       "token_savings_pct": 63.9,
       "reference_sql": "SELECT s.region, ROUND(SUM(o.total_usd), 2) AS total_revenue FROM orders o JOIN stores s ON o.store_id = s.store_id WHERE o.status = 'Completed' GROUP BY s.region ORDER BY total_revenue DESC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "sql_with_rag": "SELECT t2.region, SUM(t1.total_usd) AS total_revenue FROM orders AS t1 JOIN stores AS t2 ON t1.store_id = t2.store_id WHERE t1.status = 'Completed' GROUP BY t2.region;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT s.region, SUM(o.total_usd) AS total_revenue FROM orders o JOIN stores s ON o.store_id = s.store_id WHERE o.status = 'Completed' GROUP BY s.region;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q11",
@@ -310,7 +311,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "menu_items",
         "order_items"
@@ -325,11 +326,11 @@
       "rag_prompt_tokens": 449,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 69.8,
-      "reference_sql": "SELECT m.item_name, SUM(oi.quantity) AS total_qty FROM order_items oi JOIN menu_items m ON oi.item_id = m.item_id GROUP BY m.item_id, m.item_name ORDER BY total_qty DESC LIMIT 3;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT m.item_name FROM order_items oi JOIN menu_items m ON oi.item_id = m.item_id GROUP BY m.item_id, m.item_name ORDER BY SUM(oi.quantity) DESC LIMIT 3;",
+      "sql_with_rag": "SELECT T1.item_name FROM menu_items AS T1 INNER JOIN order_items AS T2 ON T1.item_id = T2.item_id GROUP BY T1.item_id, T1.item_name ORDER BY SUM(T2.quantity) DESC LIMIT 3;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT t1.item_name, SUM(t2.quantity) AS total_quantity_sold FROM menu_items AS t1 JOIN order_items AS t2 ON t1.item_id = t2.item_id GROUP BY t1.item_id, t1.item_name ORDER BY total_quantity_sold DESC LIMIT 3;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q12",
@@ -339,7 +340,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "employees",
         "stores"
@@ -354,11 +355,11 @@
       "rag_prompt_tokens": 498,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 66.5,
-      "reference_sql": "SELECT s.store_name, ROUND(AVG(e.hourly_wage_usd), 2) AS avg_wage FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY avg_wage DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT s.store_name FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY AVG(e.hourly_wage_usd) DESC LIMIT 1;",
+      "sql_with_rag": "SELECT t1.store_name FROM stores AS t1 JOIN employees AS t2 ON t1.store_id = t2.store_id GROUP BY t1.store_id, t1.store_name ORDER BY AVG(t2.hourly_wage_usd) DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT s.store_name FROM employees e JOIN stores s ON e.store_id = s.store_id GROUP BY s.store_id, s.store_name ORDER BY AVG(e.hourly_wage_usd) DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q13",
@@ -368,7 +369,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "customers"
       ],
@@ -382,11 +383,11 @@
       "rag_prompt_tokens": 497,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 66.6,
-      "reference_sql": "SELECT city, SUM(total_points) AS total_city_points FROM customers GROUP BY city ORDER BY total_city_points DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT city FROM customers GROUP BY city ORDER BY SUM(total_points) DESC LIMIT 1;",
+      "sql_with_rag": "SELECT city FROM customers GROUP BY city ORDER BY SUM(total_points) DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT city FROM customers GROUP BY city ORDER BY SUM(total_points) DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q14",
@@ -396,7 +397,7 @@
       "expected_route": "sql",
       "predicted_route": "sql",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_tables": [
         "suppliers"
       ],
@@ -410,11 +411,11 @@
       "rag_prompt_tokens": 435,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 70.8,
-      "reference_sql": "SELECT supplier_name, reliability_score, lead_time_days FROM suppliers WHERE reliability_score < 4.2 ORDER BY reliability_score ASC;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT supplier_name, lead_time_days FROM suppliers WHERE reliability_score < 4.2 ORDER BY reliability_score ASC;",
+      "sql_with_rag": "SELECT supplier_name, lead_time_days FROM suppliers WHERE reliability_score < 4.2;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT supplier_name, lead_time_days FROM suppliers WHERE reliability_score < 4.2;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q15",
@@ -438,11 +439,11 @@
       "rag_prompt_tokens": 512,
       "full_prompt_tokens": 1488,
       "token_savings_pct": 65.6,
-      "reference_sql": "SELECT channel, SUM(conversions) AS total_conversions FROM marketing_campaigns GROUP BY channel ORDER BY total_conversions DESC LIMIT 1;",
-      "sql_with_rag": null,
-      "sql_with_rag_correct": null,
-      "sql_without_rag": null,
-      "sql_without_rag_correct": null
+      "reference_sql": "SELECT channel FROM marketing_campaigns GROUP BY channel ORDER BY SUM(conversions) DESC LIMIT 1;",
+      "sql_with_rag": "SELECT channel FROM marketing_campaigns GROUP BY channel ORDER BY SUM(conversions) DESC LIMIT 1;",
+      "sql_with_rag_correct": true,
+      "sql_without_rag": "SELECT channel FROM marketing_campaigns GROUP BY channel ORDER BY SUM(conversions) DESC LIMIT 1;",
+      "sql_without_rag_correct": true
     },
     {
       "id": "Q16",
@@ -452,7 +453,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 1,
       "retrieved_sources": [
@@ -464,8 +465,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Gross margin target: 62%; Expansion goal: 25 nationwide locations by the end of 2027.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q17",
@@ -475,7 +476,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 1,
       "retrieved_sources": [
@@ -487,8 +488,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Q4 2026",
+      "answer_keyword_hit": false
     },
     {
       "id": "Q18",
@@ -498,7 +499,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 2,
       "retrieved_sources": [
@@ -510,8 +511,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Refund eligibility window: Within 48 hours of the original order timestamp. Manager approval required: For any single refund of $75 or more.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q19",
@@ -521,7 +522,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 2,
       "retrieved_sources": [
@@ -533,8 +534,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "$10 digital apology voucher",
+      "answer_keyword_hit": false
     },
     {
       "id": "Q20",
@@ -544,7 +545,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 3,
       "retrieved_sources": [
@@ -556,8 +557,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Threshold: 4,000 or more points; Perks: 2.0x points multiplier, one free monthly combo meal, and waived delivery fees on all Mobile App orders.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q21",
@@ -567,7 +568,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 3,
       "retrieved_sources": [
@@ -579,8 +580,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "After 12 consecutive months of zero qualifying account activity.",
+      "answer_keyword_hit": false
     },
     {
       "id": "Q22",
@@ -590,7 +591,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 4,
       "retrieved_sources": [
@@ -602,8 +603,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Drive-thru speed SLA: under 180 seconds; Weekday lunch peak staffing minimum: 6 active crew members (including at least one Shift Lead or Store Manager).",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q23",
@@ -613,7 +614,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 4,
       "retrieved_sources": [
@@ -625,8 +626,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 0.6667,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Walk-in cooler temperature range: 34\u00b0F to 38\u00b0F; Fried food holding limit: 15 minutes.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q24",
@@ -636,7 +637,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 5,
       "retrieved_sources": [
@@ -648,8 +649,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Maximum sodium cap: 950 mg per serving; TPM threshold: 24%.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q25",
@@ -659,7 +660,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 5,
       "retrieved_sources": [
@@ -671,8 +672,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "All Shift Leads and Store Managers; gluten, dairy, soy, peanuts, sesame, and eggs.",
+      "answer_keyword_hit": false
     },
     {
       "id": "Q26",
@@ -682,7 +683,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 6,
       "retrieved_sources": [
@@ -694,8 +695,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Minimum reliability score of 4.2 out of 5.0; safety stock buffer equal to 3 days of average ingredient consumption.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q27",
@@ -705,7 +706,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 6,
       "retrieved_sources": [
@@ -717,8 +718,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Sourcing at least 35% of fresh produce from regional farms within 150 miles; mandatory quarterly on-site audits.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q28",
@@ -728,7 +729,7 @@
       "expected_route": "document",
       "predicted_route": "document",
       "route_correct": true,
-      "route_method": "heuristic",
+      "route_method": "llm",
       "expected_file": "company_handbook.pdf",
       "expected_page": 7,
       "retrieved_sources": [
@@ -740,8 +741,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Shift schedules must be published at least 14 days in advance, and the tuition reimbursement cap is $3,500 per calendar year.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q29",
@@ -763,8 +764,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Team members receive a 50% meal discount while on shift and a 25% discount when off-duty. Full-time employees accrue 10 days of PTO during Year 1 and 15 days of PTO starting in Year 3.",
+      "answer_keyword_hit": true
     },
     {
       "id": "Q30",
@@ -786,8 +787,8 @@
       "page_hit_at_k": true,
       "reciprocal_rank": 1.0,
       "chunk_keyword_recall": 1.0,
-      "generated_answer": null,
-      "answer_keyword_hit": null
+      "generated_answer": "Support ticket SLA targets: Urgent < 2 hours, High < 6 hours, Medium < 24 hours, Low < 48 hours. Data breach notification window: Within 72 hours of discovery.",
+      "answer_keyword_hit": true
     }
   ]
 }
