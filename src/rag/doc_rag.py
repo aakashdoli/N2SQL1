@@ -319,22 +319,29 @@ class DocumentRAG:
             target_pages.append((src, page, wanted))
 
         for src, page, wanted_idxs in target_pages:
-            data = self._collection.get(
-                where={"$and": [{"source": src}, {"page": page}]},
+            # For compact 1-2 page documents (e.g. CVs, receipts, invoices), include all chunks
+            # so header metadata (person/company name) and full lists are never missed.
+            all_doc_data = self._collection.get(
+                where={"source": src},
                 include=["documents", "metadatas"],
             )
-            ids = data.get("ids") or []
-            docs = data.get("documents") or []
-            metas = data.get("metadatas") or []
-            for cid, text, meta in zip(ids, docs, metas):
+            doc_ids = all_doc_data.get("ids") or []
+            doc_texts = all_doc_data.get("documents") or []
+            doc_metas = all_doc_data.get("metadatas") or []
+
+            include_all = len(doc_ids) <= 10
+            for cid, text, meta in zip(doc_ids, doc_texts, doc_metas):
+                c_page = int(meta["page"])
                 c_idx = int(meta.get("chunk_index", 0))
-                if cid not in seen_ids and c_idx in wanted_idxs:
+                is_header = c_page == 1 and c_idx == 0
+                is_neighbor = c_page == page and c_idx in wanted_idxs
+                if cid not in seen_ids and (include_all or is_neighbor or is_header):
                     seen_ids.add(cid)
                     expanded.append(
                         DocumentChunk(
                             chunk_id=str(cid),
                             source=str(meta["source"]),
-                            page=int(meta["page"]),
+                            page=c_page,
                             chunk_index=c_idx,
                             text=str(text),
                             score=0.0,
