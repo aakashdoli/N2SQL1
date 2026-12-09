@@ -88,4 +88,5 @@ def test_document_rag_answer_question_mocked_llm():
     assert "48 hours" in ans
     assert "company_handbook.pdf" not in ans
     kwargs = client.models.generate_content.call_args.kwargs
-    assert "[Source: company_handbook.pdf, Page 2]" in kwargs["contents"]
+    assert "Excerpt 1:" in kwargs["contents"]
+    assert "company_handbook.pdf" not in kwargs["contents"]

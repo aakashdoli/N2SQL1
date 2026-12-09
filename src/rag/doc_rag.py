@@ -303,15 +303,15 @@ class DocumentRAG:
 
         genai_client = client or create_client(api_key or "")
         excerpts = "\n\n".join(
-            f"[Source: {c.source}, Page {c.page}]\n{c.text}" for c in chunks
+            f"Excerpt {idx}:\n{c.text}" for idx, c in enumerate(chunks, start=1)
         )
 
         prompt = (
             f"Question: {question}\n\n"
             f"Document Excerpts:\n{excerpts}\n\n"
             "Give ONLY the exact, direct answer to the question using the excerpts above. "
-            "Do NOT include file names, page numbers, bracketed citations like [file.pdf, p. 1], "
-            "unrelated fields, or filler phrases like 'Based on the provided document'. "
+            "Do NOT include unrelated fields, extra details, or filler phrases like "
+            "'Based on the provided document'. "
             "If the answer is not in the excerpts, say so in one short sentence."
         )
 
@@ -322,14 +322,13 @@ class DocumentRAG:
                 system_instruction=(
                     "You are a precise document QA assistant. Return ONLY the exact answer "
                     "the user asked for — ultra-concise (just the name, value, or 1 short "
-                    "sentence). Never include inline citations, filenames, page numbers, or "
-                    "unrelated details from the document."
+                    "sentence). Never include citations, filenames, page numbers, or "
+                    "unrelated details."
                 ),
                 temperature=0.1,
                 max_output_tokens=256,
             ),
         )
         answer = _extract_response_text(response)
-        # Strip any stray trailing bracketed file/page citation if the model still emits one
-        answer = re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]\s*\.?$", "", answer, flags=re.IGNORECASE).strip()
+        answer = re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]", "", answer, flags=re.IGNORECASE).strip()
         return answer

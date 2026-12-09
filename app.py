@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import html
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -224,6 +225,11 @@ def _bytes_digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:16]
 
 
+def _strip_inline_citations(text: str) -> str:
+    """Remove any bracketed PDF filename/page citations from display text."""
+    return re.sub(r"\s*\[[^\]]*\.pdf[^\]]*\]", "", text, flags=re.IGNORECASE).strip()
+
+
 def _plural(count: int, singular: str, plural: str | None = None) -> str:
     word = singular if count == 1 else (plural or f"{singular}s")
     return f"{count:,} {word}"
@@ -384,7 +390,7 @@ def _render_result_block(entry: dict, idx: int) -> None:
 
     if route in ("sql", "hybrid"):
         if entry.get("explanation"):
-            st.markdown(entry["explanation"])
+            st.markdown(_strip_inline_citations(entry["explanation"]))
         elif entry.get("explanation_warning"):
             st.caption(entry["explanation_warning"])
 
@@ -414,7 +420,7 @@ def _render_result_block(entry: dict, idx: int) -> None:
             _render_citations(entry["citations"], expanded=False)
     else:
         if entry.get("answer"):
-            st.markdown(entry["answer"])
+            st.markdown(_strip_inline_citations(entry["answer"]))
         if entry.get("citations"):
             _render_citations(entry["citations"], expanded=False)
 
@@ -897,8 +903,10 @@ with tab_docs:
                     with st.spinner("Generating cited answer..."):
                         try:
                             client = create_client(api_key)
-                            ai_answer = doc_rag.answer_question(
-                                pdf_query, hits, client=client, model=selected_model
+                            ai_answer = _strip_inline_citations(
+                                doc_rag.answer_question(
+                                    pdf_query, hits, client=client, model=selected_model
+                                )
                             )
                             st.markdown(ai_answer)
                         except Exception as err:
