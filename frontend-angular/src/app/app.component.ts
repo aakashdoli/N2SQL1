@@ -22,7 +22,7 @@ export class AppComponent implements OnInit {
 
   // Connection settings
   webhookUrl = 'http://127.0.0.1:8080';
-  pythonApiUrl = 'http://127.0.0.1:8000';
+  pythonApiUrl = 'http://127.0.0.1:8001';
   provider: ProviderType = 'gemini';
   apiKey = '';
   mode: RoutingMode = 'auto';
@@ -54,7 +54,7 @@ export class AppComponent implements OnInit {
       next: (data) => this.status.set(data),
       error: () =>
         this.statusError.set(
-          'Backend offline. Start the Python API (:8000) and Node.js webhook (:8080).',
+          'Backend offline. Start the Python API (:8001) and Node.js webhook (:8080).',
         ),
     });
   }

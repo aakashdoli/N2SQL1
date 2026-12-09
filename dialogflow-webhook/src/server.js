@@ -17,7 +17,7 @@ import {
  * @param {typeof fetch} [config.fetchImpl]
  */
 export function createWebhookApp({
-  n2sqlApiUrl = process.env.N2SQL_API_URL || "http://127.0.0.1:8000",
+  n2sqlApiUrl = process.env.N2SQL_API_URL || "http://127.0.0.1:8001",
   webhookAuthToken = process.env.WEBHOOK_AUTH_TOKEN || "",
   defaultProvider = process.env.N2SQL_PROVIDER || "gemini",
   fetchImpl = globalThis.fetch,

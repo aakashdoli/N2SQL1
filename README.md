@@ -116,8 +116,8 @@ Open `http://localhost:8501` — use **Chat**, **Documents**, and **Evaluation**
 ### 5. Run the Full Stack (Python FastAPI + Node.js Dialogflow Webhook + Angular 19)
 
 ```bash
-# Terminal 1: N2SQL Python FastAPI backend (:8000)
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+# Terminal 1: N2SQL Python FastAPI backend (:8001)
+uvicorn api.main:app --host 127.0.0.1 --port 8001 --reload
 
 # Terminal 2: Node.js Express Dialogflow CX Webhook & Chat Gateway (:8080)
 cd dialogflow-webhook && npm install && npm start
