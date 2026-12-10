@@ -1,6 +1,47 @@
-# Dialogflow CX + Google Cloud Run Setup Guide
+# Dialogflow (ES Free Tier or CX + Cloud Run) Setup Guide
 
-This guide wires a real **Dialogflow CX** virtual agent (free tier / trial) to N2SQL through the **Node.js (Express) webhook** deployed on **Google Cloud Run**.
+The Node.js Express webhook (`dialogflow-webhook/`) automatically supports **both**:
+- **Option A — 100% Free, No Credit Card Required:** **Dialogflow ES** + local Node.js webhook exposed via a free HTTPS tunnel (`cloudflared` or `localtunnel`).
+- **Option B — Cloud Deployment:** **Dialogflow CX** + **Google Cloud Run** (requires a linked GCP Billing Account).
+
+---
+
+## Option A — 100% Free Setup (Dialogflow ES · No Billing Account Needed)
+
+### 1. Run Python FastAPI + Node.js Webhook locally
+```bash
+# Terminal 1: Python FastAPI (with demo 10-table DB enabled for testing)
+export GOOGLE_API_KEY="your-gemini-key"
+N2SQL_LOAD_DEMO=true .venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8001 --reload
+
+# Terminal 2: Node.js Express Webhook
+npm --prefix dialogflow-webhook start
+```
+
+### 2. Expose your Node.js Webhook with a Free Instant HTTPS URL
+```bash
+# Terminal 3 (free, no signup, no credit card):
+brew install cloudflared
+cloudflared tunnel --url http://127.0.0.1:8080
+```
+Copy the printed `https://xxxx.trycloudflare.com` URL. Your webhook URL is `https://xxxx.trycloudflare.com/webhook`.
+
+### 3. Create a Free Dialogflow ES Agent (3 minutes)
+1. Open [Dialogflow ES Console](https://dialogflow.cloud.google.com/) and click **Create Agent** → name it **`N2SQL-Assistant`** → link to your existing GCP project (`e-commerce-482111` — **no billing required** for Dialogflow ES!).
+2. Go to **Fulfillment** (left menu):
+   - Toggle **Webhook** → **ENABLED**
+   - **URL:** `https://xxxx.trycloudflare.com/webhook`
+   - Click **Save** (bottom).
+3. Go to **Intents** and create 3 intents (enable **"Enable webhook call for this intent"** under Fulfillment at the bottom of each):
+   - `ask_about_data` — Action: `query_sql` (training phrases from `cx-agent-blueprint.json`)
+   - `ask_about_document` — Action: `query_document`
+   - `help` — Action: `help`
+4. Open **Default Fallback Intent** → enable **"Enable webhook call for this intent"** (Action: `auto_query`) → **Save**!
+5. Test directly in the **"Try it now"** simulator on the right (or enable **Integrations → Web Demo** for a shareable web chat link)!
+
+---
+
+## Option B — Google Cloud Run + Dialogflow CX (Requires Linked Billing Account)
 
 ## Architecture
 

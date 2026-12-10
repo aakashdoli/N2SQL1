@@ -146,7 +146,27 @@ test("POST /webhook handles SQL intent, Help intent, auth check, and /api/chat p
     assert.equal(sqlJson.fulfillmentResponse.messages[0].text.text[0], "Total revenue is $12,450.");
     assert.equal(sqlJson.sessionInfo.parameters.last_sql, "SELECT SUM(total_usd) FROM orders;");
 
-    // 5. Angular /api/chat proxy
+    // 5. Dialogflow ES (free tier) WebhookRequest format
+    const esRes = await fetch(`${baseUrl}/webhook`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-webhook-token": "secret-123",
+      },
+      body: JSON.stringify({
+        queryResult: {
+          queryText: "What is total revenue?",
+          action: "query_sql",
+          intent: { displayName: "ask_about_data" },
+        },
+      }),
+    });
+    assert.equal(esRes.status, 200);
+    const esJson = await esRes.json();
+    assert.equal(esJson.fulfillmentText, "Total revenue is $12,450.");
+    assert.equal(esJson.fulfillmentMessages[0].text.text[0], "Total revenue is $12,450.");
+
+    // 6. Angular /api/chat proxy
     const chatRes = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
