@@ -5,6 +5,7 @@ import {
   buildDialogflowResponse,
   extractUserUtterance,
   formatN2SQLForDialogflow,
+  isDialogflowES,
   resolveAction,
 } from "./dialogflow.js";
 
@@ -99,8 +100,13 @@ export function createWebhookApp({
     }
 
     const body = req.body || {};
-    const tag = body.fulfillmentInfo?.tag || "";
-    const intentName = body.intentInfo?.displayName || "";
+    const esFormat = isDialogflowES(body);
+    const tag = esFormat
+      ? body.queryResult?.action || ""
+      : body.fulfillmentInfo?.tag || "";
+    const intentName = esFormat
+      ? body.queryResult?.intent?.displayName || ""
+      : body.intentInfo?.displayName || "";
     const action = resolveAction(tag, intentName);
 
     // Handle Help / Capabilities intent
@@ -124,13 +130,15 @@ export function createWebhookApp({
 
         return res.json(
           buildDialogflowResponse(
-            `I can answer questions about your SQL database or uploaded PDFs. ${tableSummary} ${docSummary}`
+            `I can answer questions about your SQL database or uploaded PDFs. ${tableSummary} ${docSummary}`,
+            { esFormat }
           )
         );
       } catch {
         return res.json(
           buildDialogflowResponse(
-            "Ask me any question about your SQL database (e.g., revenue by region, top items) or uploaded PDF documents."
+            "Ask me any question about your SQL database (e.g., revenue by region, top items) or uploaded PDF documents.",
+            { esFormat }
           )
         );
       }
@@ -140,7 +148,8 @@ export function createWebhookApp({
     if (!question) {
       return res.json(
         buildDialogflowResponse(
-          "Please ask a question about your database or uploaded PDF documents."
+          "Please ask a question about your database or uploaded PDF documents.",
+          { esFormat }
         )
       );
     }
@@ -159,14 +168,17 @@ export function createWebhookApp({
       const data = await upstream.json();
       if (!upstream.ok) {
         const detail = data?.detail || "Unable to process your question right now.";
-        return res.json(buildDialogflowResponse(`Sorry, I couldn't complete that request: ${detail}`));
+        return res.json(
+          buildDialogflowResponse(`Sorry, I couldn't complete that request: ${detail}`, { esFormat })
+        );
       }
 
-      return res.json(formatN2SQLForDialogflow(data));
+      return res.json(formatN2SQLForDialogflow(data, { esFormat }));
     } catch (err) {
       return res.json(
         buildDialogflowResponse(
-          "Sorry, the N2SQL backend is temporarily unreachable. Please try again in a moment."
+          "Sorry, the N2SQL backend is temporarily unreachable. Please try again in a moment.",
+          { esFormat }
         )
       );
     }

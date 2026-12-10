@@ -1,15 +1,28 @@
 /**
- * Dialogflow CX WebhookRequest parsing & WebhookResponse formatting helpers.
- * Spec: https://cloud.google.com/dialogflow/cx/docs/reference/rest/v3/WebhookRequest
+ * Dialogflow CX & Dialogflow ES WebhookRequest parsing & WebhookResponse formatting.
+ * Supports:
+ *   - Dialogflow CX (v3): fulfillmentInfo.tag, text/transcript -> fulfillmentResponse.messages
+ *   - Dialogflow ES (v2, free no-billing tier): queryResult.queryText/intent -> fulfillmentText/fulfillmentMessages
  */
 
 /**
- * Extract the user's natural-language utterance from a Dialogflow CX WebhookRequest.
+ * Detect whether the incoming request is Dialogflow ES (v2) vs Dialogflow CX (v3).
+ * @param {Record<string, any>} body
+ * @returns {boolean}
+ */
+export function isDialogflowES(body = {}) {
+  return Boolean(body && typeof body.queryResult === "object" && body.queryResult !== null);
+}
+
+/**
+ * Extract the user's natural-language utterance from Dialogflow CX or ES WebhookRequest.
  * @param {Record<string, any>} body
  * @returns {string}
  */
 export function extractUserUtterance(body = {}) {
   const candidates = [
+    body.queryResult?.queryText,
+    body.queryResult?.parameters?.question,
     body.text,
     body.transcript,
     body.sessionInfo?.parameters?.question,
@@ -25,7 +38,7 @@ export function extractUserUtterance(body = {}) {
 }
 
 /**
- * Map a Dialogflow CX fulfillment tag or intent display name to an N2SQL action.
+ * Map a Dialogflow CX tag, Dialogflow ES action, or intent display name to an N2SQL action.
  * @param {string} tag
  * @param {string} intentName
  * @returns {"help" | "sql" | "document" | "auto"}
@@ -60,22 +73,32 @@ export function resolveAction(tag = "", intentName = "") {
 }
 
 /**
- * Build a Dialogflow CX WebhookResponse payload (compatible with Dialogflow Messenger).
+ * Build a Dialogflow CX or ES WebhookResponse payload.
  * @param {string} text
  * @param {object} [options]
+ * @param {boolean} [options.esFormat]
  * @param {Array<Array<Record<string, any>>>} [options.richContent]
  * @param {Record<string, any>} [options.parameters]
  * @returns {Record<string, any>}
  */
-export function buildDialogflowResponse(text, { richContent, parameters } = {}) {
-  const messages = [{ text: { text: [text] } }];
+export function buildDialogflowResponse(
+  text,
+  { esFormat = false, richContent, parameters } = {}
+) {
+  if (esFormat) {
+    const fulfillmentMessages = [{ text: { text: [text] } }];
+    if (Array.isArray(richContent) && richContent.length > 0) {
+      fulfillmentMessages.push({ payload: { richContent } });
+    }
+    return {
+      fulfillmentText: text,
+      fulfillmentMessages,
+    };
+  }
 
+  const messages = [{ text: { text: [text] } }];
   if (Array.isArray(richContent) && richContent.length > 0) {
-    messages.push({
-      payload: {
-        richContent,
-      },
-    });
+    messages.push({ payload: { richContent } });
   }
 
   const response = {
@@ -92,13 +115,15 @@ export function buildDialogflowResponse(text, { richContent, parameters } = {}) 
 }
 
 /**
- * Format an N2SQL API QueryResponse into a Dialogflow CX WebhookResponse
+ * Format an N2SQL API QueryResponse into a Dialogflow CX or ES WebhookResponse
  * with Dialogflow Messenger rich cards (SQL accordion or PDF source card).
  * @param {Record<string, any>} n2sqlResult
+ * @param {object} [options]
+ * @param {boolean} [options.esFormat]
  * @returns {Record<string, any>}
  */
-export function formatN2SQLForDialogflow(n2sqlResult) {
-  const answer = n2sqlResult.answer || "I could not find an answer.";
+export function formatN2SQLForDialogflow(n2sqlResult, { esFormat = false } = {}) {
+  let answer = n2sqlResult.answer || "I could not find an answer.";
   const richContent = [];
 
   if (n2sqlResult.sql) {
@@ -130,17 +155,20 @@ export function formatN2SQLForDialogflow(n2sqlResult) {
         subtitle: top.text.slice(0, 180) + (top.text.length > 180 ? "..." : ""),
       },
     ]);
+    if (esFormat) {
+      answer = `${answer}\n\nSource: ${top.source} (Page ${top.page})`;
+    }
   }
 
   return buildDialogflowResponse(answer, {
+    esFormat,
     richContent,
     parameters: {
       last_route: n2sqlResult.route || "auto",
       last_sql: n2sqlResult.sql || "",
-      last_source:
-        n2sqlResult.citations?.[0]
-          ? `${n2sqlResult.citations[0].source} p.${n2sqlResult.citations[0].page}`
-          : "",
+      last_source: n2sqlResult.citations?.[0]
+        ? `${n2sqlResult.citations[0].source} p.${n2sqlResult.citations[0].page}`
+        : "",
     },
   });
 }
