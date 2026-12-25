@@ -56,6 +56,8 @@ public record HistoryPageResponse(
 
 public record HistorySummaryResponse(
     int TotalQuestions,
+    int SuccessfulQuestions,
+    int FailedQuestions,
     int FeedbackCount,
     double? PercentCorrect,
     string PercentCorrectDisplay,
