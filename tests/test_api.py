@@ -11,7 +11,10 @@ from src.seed_docs import seed_handbook_pdf
 
 
 @pytest.fixture
-def api_client():
+def api_client(monkeypatch):
+    # Ensure tests stay offline even when a local .env provides API keys
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     app = create_app(load_default_db=True)
     return TestClient(app), app.state.service
 

@@ -282,6 +282,93 @@ public class HistoryTests
     }
 
     [Fact]
+    public async Task SubmitFeedback_ReturnsConflict_WhenQuestionFailed()
+    {
+        var handler = new FakePythonHandler((_, _) => Task.FromResult(JsonResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"detail":"Backend unavailable"}"""
+        )));
+
+        using var factory = new TestApiFactory(handler);
+        using var client = factory.CreateClient();
+
+        var chatRes = await client.PostAsJsonAsync("/api/chat", new { question = "Count stores" });
+        using var chatDoc = JsonDocument.Parse(await chatRes.Content.ReadAsStringAsync());
+        var id = chatDoc.RootElement.GetProperty("historyId").GetInt32();
+
+        var feedbackRes = await client.PostAsJsonAsync($"/api/history/{id}/feedback", new
+        {
+            rating = "correct"
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, feedbackRes.StatusCode);
+        var body = await feedbackRes.Content.ReadAsStringAsync();
+        Assert.Contains("successful", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetHistory_ReturnsUtcDatesEndingInZ_WhenReadFromSqlite()
+    {
+        var handler = new FakePythonHandler((_, _) => Task.FromResult(JsonResponse(
+            HttpStatusCode.OK,
+            """{"route":"sql","answer":"12","sql":"SELECT 12;"}"""
+        )));
+
+        using var factory = new TestApiFactory(handler);
+        using var client = factory.CreateClient();
+
+        var chatRes = await client.PostAsJsonAsync("/api/chat", new { question = "How many stores?" });
+        using var chatDoc = JsonDocument.Parse(await chatRes.Content.ReadAsStringAsync());
+        var id = chatDoc.RootElement.GetProperty("historyId").GetInt32();
+
+        var fbRes = await client.PostAsJsonAsync($"/api/history/{id}/feedback", new { rating = "correct" });
+        Assert.Equal(HttpStatusCode.OK, fbRes.StatusCode);
+
+        var historyJson = await client.GetStringAsync("/api/history?page=1&pageSize=10");
+        using var doc = JsonDocument.Parse(historyJson);
+        var item = doc.RootElement.GetProperty("items")[0];
+
+        var createdAt = item.GetProperty("createdAtUtc").GetString();
+        var feedbackAt = item.GetProperty("feedbackAtUtc").GetString();
+
+        Assert.NotNull(createdAt);
+        Assert.EndsWith("Z", createdAt);
+        Assert.NotNull(feedbackAt);
+        Assert.EndsWith("Z", feedbackAt);
+    }
+
+    [Fact]
+    public async Task GetHistory_ReturnsEmptyPage_WhenPageNumberIsVeryLarge()
+    {
+        var handler = new FakePythonHandler((_, _) =>
+            throw new InvalidOperationException("Python API should not be called."));
+
+        using var factory = new TestApiFactory(handler);
+        using var client = factory.CreateClient();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HistoryDbContext>();
+            db.QueryHistory.AddRange(
+                new QueryHistoryEntry { Question = "Q1", Route = "sql", Succeeded = true, ResponseTimeMs = 100 },
+                new QueryHistoryEntry { Question = "Q2", Route = "sql", Succeeded = true, ResponseTimeMs = 200 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var response = await client.GetAsync($"/api/history?page={int.MaxValue}&pageSize=50");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await response.Content.ReadFromJsonAsync<HistoryPageResponse>();
+        Assert.NotNull(page);
+        Assert.Empty(page.Items);
+        Assert.Equal(int.MaxValue, page.Page);
+        Assert.Equal(50, page.PageSize);
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(1, page.TotalPages);
+    }
+
+    [Fact]
     public async Task GetSummary_ReturnsZeroAndNotMeasuredYet_WhenNoData()
     {
         var handler = new FakePythonHandler((_, _) =>
@@ -296,6 +383,8 @@ public class HistoryTests
         var summary = await response.Content.ReadFromJsonAsync<HistorySummaryResponse>();
         Assert.NotNull(summary);
         Assert.Equal(0, summary.TotalQuestions);
+        Assert.Equal(0, summary.SuccessfulQuestions);
+        Assert.Equal(0, summary.FailedQuestions);
         Assert.Equal(0, summary.FeedbackCount);
         Assert.Null(summary.PercentCorrect);
         Assert.Equal("not measured yet", summary.PercentCorrectDisplay);
@@ -326,6 +415,8 @@ public class HistoryTests
 
         Assert.NotNull(summary);
         Assert.Equal(3, summary.TotalQuestions);
+        Assert.Equal(3, summary.SuccessfulQuestions);
+        Assert.Equal(0, summary.FailedQuestions);
         Assert.Equal(0, summary.FeedbackCount);
         Assert.Null(summary.PercentCorrect);
         Assert.Equal("not measured yet", summary.PercentCorrectDisplay);
@@ -333,7 +424,7 @@ public class HistoryTests
     }
 
     [Fact]
-    public async Task GetSummary_CalculatesPercentFromFeedbackOnly_AndEvenMedian()
+    public async Task GetSummary_IgnoresFailedQuestions_ForFeedbackAndEvenMedian()
     {
         var handler = new FakePythonHandler((_, _) =>
             throw new InvalidOperationException("Python API should not be called."));
@@ -348,20 +439,57 @@ public class HistoryTests
                 new QueryHistoryEntry { Question = "Q1", Route = "sql", Succeeded = true, ResponseTimeMs = 900, Feedback = "correct" },
                 new QueryHistoryEntry { Question = "Q2", Route = "sql", Succeeded = true, ResponseTimeMs = 50, Feedback = "correct" },
                 new QueryHistoryEntry { Question = "Q3", Route = "sql", Succeeded = true, ResponseTimeMs = 200, Feedback = "wrong", FeedbackReason = "wrong_sql" },
-                new QueryHistoryEntry { Question = "Q4", Route = "unknown", Succeeded = false, ResponseTimeMs = 100, Feedback = null }
+                new QueryHistoryEntry { Question = "Q4", Route = "document", Succeeded = true, ResponseTimeMs = 100, Feedback = null },
+                // Failed rows (even if a legacy row had feedback) must be excluded from feedback and median
+                new QueryHistoryEntry { Question = "F1", Route = "unknown", Succeeded = false, ResponseTimeMs = 5000, Feedback = "wrong" },
+                new QueryHistoryEntry { Question = "F2", Route = "unknown", Succeeded = false, ResponseTimeMs = 9000, Feedback = null }
             );
             await db.SaveChangesAsync();
         }
 
-        // 4 total questions, 3 with feedback (2 correct, 1 wrong -> 66.7%)
-        // Sorted response times: [50, 100, 200, 900] -> even median = (100 + 200) / 2 = 150.0
+        // 6 total (4 successful, 2 failed)
+        // Successful feedback: 3 entries (2 correct, 1 wrong -> 66.7%)
+        // Successful response times sorted: [50, 100, 200, 900] -> even median = (100 + 200) / 2 = 150.0
         var summary = await client.GetFromJsonAsync<HistorySummaryResponse>("/api/history/summary");
 
         Assert.NotNull(summary);
-        Assert.Equal(4, summary.TotalQuestions);
+        Assert.Equal(6, summary.TotalQuestions);
+        Assert.Equal(4, summary.SuccessfulQuestions);
+        Assert.Equal(2, summary.FailedQuestions);
         Assert.Equal(3, summary.FeedbackCount);
         Assert.Equal(66.7, summary.PercentCorrect);
         Assert.Equal("66.7%", summary.PercentCorrectDisplay);
         Assert.Equal(150.0, summary.MedianResponseTimeMs);
+    }
+
+    [Fact]
+    public async Task GetSummary_WithOnlyFailedQuestions_ReturnsNotMeasuredYetAndNullMedian()
+    {
+        var handler = new FakePythonHandler((_, _) =>
+            throw new InvalidOperationException("Python API should not be called."));
+
+        using var factory = new TestApiFactory(handler);
+        using var client = factory.CreateClient();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HistoryDbContext>();
+            db.QueryHistory.AddRange(
+                new QueryHistoryEntry { Question = "F1", Route = "unknown", Succeeded = false, ResponseTimeMs = 1200 },
+                new QueryHistoryEntry { Question = "F2", Route = "unknown", Succeeded = false, ResponseTimeMs = 2400 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var summary = await client.GetFromJsonAsync<HistorySummaryResponse>("/api/history/summary");
+
+        Assert.NotNull(summary);
+        Assert.Equal(2, summary.TotalQuestions);
+        Assert.Equal(0, summary.SuccessfulQuestions);
+        Assert.Equal(2, summary.FailedQuestions);
+        Assert.Equal(0, summary.FeedbackCount);
+        Assert.Null(summary.PercentCorrect);
+        Assert.Equal("not measured yet", summary.PercentCorrectDisplay);
+        Assert.Null(summary.MedianResponseTimeMs);
     }
 }
