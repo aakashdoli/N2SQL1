@@ -31,11 +31,17 @@ public class HistoryController : ControllerBase
             ? 0
             : (int)Math.Ceiling(totalCount / (double)safePageSize);
 
+        if (totalCount == 0 || safePage > totalPages)
+        {
+            return Ok(new HistoryPageResponse([], safePage, safePageSize, totalCount, totalPages));
+        }
+
+        var skip = (safePage - 1) * safePageSize;
         var entries = await _db.QueryHistory
             .AsNoTracking()
             .OrderByDescending(e => e.CreatedAtUtc)
             .ThenByDescending(e => e.Id)
-            .Skip((safePage - 1) * safePageSize)
+            .Skip(skip)
             .Take(safePageSize)
             .ToListAsync(ct);
 
@@ -76,6 +82,11 @@ public class HistoryController : ControllerBase
             return NotFound(new ErrorResponse($"History entry {id} was not found."));
         }
 
+        if (!entry.Succeeded)
+        {
+            return Conflict(new ErrorResponse("Feedback can only be submitted for successful questions."));
+        }
+
         entry.Feedback = rating;
         entry.FeedbackReason = reason;
         entry.FeedbackAtUtc = DateTime.UtcNow;
@@ -90,11 +101,15 @@ public class HistoryController : ControllerBase
     {
         var rows = await _db.QueryHistory
             .AsNoTracking()
-            .Select(e => new { e.Feedback, e.ResponseTimeMs })
+            .Select(e => new { e.Succeeded, e.Feedback, e.ResponseTimeMs })
             .ToListAsync(ct);
 
         var totalQuestions = rows.Count;
-        var feedbackRows = rows.Where(r => r.Feedback is not null).ToList();
+        var successfulRows = rows.Where(r => r.Succeeded).ToList();
+        var successfulQuestions = successfulRows.Count;
+        var failedQuestions = totalQuestions - successfulQuestions;
+
+        var feedbackRows = successfulRows.Where(r => r.Feedback is not null).ToList();
         var feedbackCount = feedbackRows.Count;
 
         double? percentCorrect = null;
@@ -108,9 +123,9 @@ public class HistoryController : ControllerBase
         }
 
         double? medianResponseTimeMs = null;
-        if (totalQuestions > 0)
+        if (successfulQuestions > 0)
         {
-            var sortedTimes = rows
+            var sortedTimes = successfulRows
                 .Select(r => r.ResponseTimeMs)
                 .OrderBy(ms => ms)
                 .ToList();
@@ -123,6 +138,8 @@ public class HistoryController : ControllerBase
 
         return Ok(new HistorySummaryResponse(
             totalQuestions,
+            successfulQuestions,
+            failedQuestions,
             feedbackCount,
             percentCorrect,
             percentCorrectDisplay,
