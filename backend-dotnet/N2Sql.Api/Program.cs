@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using N2Sql.Api.Data;
 using N2Sql.Api.Models;
 using N2Sql.Api.Options;
 using N2Sql.Api.Services;
@@ -18,6 +20,14 @@ var maxUploadBytes = builder.Configuration.GetValue<long?>("Uploads:MaxFileSizeB
 builder.Services.Configure<FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = maxUploadBytes + (2 * 1024 * 1024);
+});
+
+// Register SQLite database for query history and user feedback
+builder.Services.AddDbContext<HistoryDbContext>((serviceProvider, options) =>
+{
+    var config = serviceProvider.GetRequiredService<IConfiguration>();
+    var connectionString = config.GetConnectionString("HistoryDb") ?? "Data Source=history.db";
+    options.UseSqlite(connectionString);
 });
 
 // Register one typed HttpClient for all calls to the Python AI API
@@ -59,6 +69,13 @@ builder.Services.AddControllers()
     });
 
 var app = builder.Build();
+
+// Apply any pending EF Core migrations automatically on startup
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<HistoryDbContext>();
+    db.Database.Migrate();
+}
 
 // Global error handler: always return clean JSON, never expose stack traces
 app.UseExceptionHandler(errorApp =>
