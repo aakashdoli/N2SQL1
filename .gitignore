@@ -22,6 +22,10 @@ node_modules/
 frontend-angular/dist/
 frontend-angular/.angular/
 
+# .NET build artifacts
+backend-dotnet/**/bin/
+backend-dotnet/**/obj/
+
 # OS / editor artifacts
 .DS_Store
 Thumbs.db
