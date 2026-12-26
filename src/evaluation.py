@@ -46,9 +46,11 @@ from src.rag.schema_rag import SchemaRAG, estimate_tokens
 from src.router import route_question
 from src.seed_docs import HANDBOOK_PDF_FILE, seed_handbook_pdf
 from src.seed_enterprise import ENTERPRISE_DB_FILE, TABLE_DESCRIPTIONS, seed_enterprise
+from src.seed_pension import PENSION_DB_FILE, PENSION_TABLE_DESCRIPTIONS, seed_pension
 
 EVAL_DIR = Path(__file__).parent.parent / "eval"
 BENCHMARK_FILE = EVAL_DIR / "benchmark_30.json"
+PENSION_BENCHMARK_FILE = EVAL_DIR / "benchmark_pension.json"
 LATEST_RESULTS_FILE = EVAL_DIR / "latest_results.json"
 
 _T = TypeVar("_T")
@@ -162,13 +164,18 @@ def dataframes_equivalent(df_pred: pd.DataFrame, df_ref: pd.DataFrame) -> bool:
     return False
 
 
-def _ensure_benchmark_assets() -> tuple[str, str]:
-    """Ensure enterprise.db and company_handbook.pdf exist before evaluation."""
+def _ensure_benchmark_assets(dataset: str = "restaurant") -> tuple[str, str | None, dict[str, str]]:
+    """Ensure the requested dataset DB (and handbook PDF for restaurant) exist."""
+    if dataset == "pension":
+        if not PENSION_DB_FILE.exists():
+            seed_pension(PENSION_DB_FILE)
+        return str(PENSION_DB_FILE), None, PENSION_TABLE_DESCRIPTIONS
+
     if not ENTERPRISE_DB_FILE.exists():
         seed_enterprise(ENTERPRISE_DB_FILE)
     if not HANDBOOK_PDF_FILE.exists():
         seed_handbook_pdf(HANDBOOK_PDF_FILE)
-    return str(ENTERPRISE_DB_FILE), str(HANDBOOK_PDF_FILE)
+    return str(ENTERPRISE_DB_FILE), str(HANDBOOK_PDF_FILE), TABLE_DESCRIPTIONS
 
 
 def _full_db_context(db_path: str) -> tuple[str, str]:
@@ -185,6 +192,8 @@ def _full_db_context(db_path: str) -> tuple[str, str]:
 def run_evaluation(
     *,
     mode: str = "retrieval_only",
+    dataset: str = "restaurant",
+    sql_only: bool = False,
     provider: str = "gemini",
     api_key: str | None = None,
     aws_region: str | None = None,
@@ -246,23 +255,31 @@ def run_evaluation(
         if resolved_provider == "gemini" and (is_live or embedding_mode == "gemini"):
             llm_client = create_client(api_key or "")
 
-    db_path, pdf_path = _ensure_benchmark_assets()
-    questions = load_benchmark_questions(benchmark_path)
+    db_path, pdf_path, table_descriptions = _ensure_benchmark_assets(dataset)
+    default_bench = PENSION_BENCHMARK_FILE if dataset == "pension" else BENCHMARK_FILE
+    questions = load_benchmark_questions(benchmark_path or default_bench)
+    if sql_only:
+        questions = [q for q in questions if q.get("category") == "sql"]
+
     ef = get_embedding_function(
         embedding_mode,
         client=llm_client if not isinstance(llm_client, BedrockClient) else None,
         bedrock_client=bedrock_client,
     )
 
-    # Index Schema RAG & Document RAG in isolated ephemeral ChromaDB instances
+    # Index Schema RAG (and Document RAG when PDF questions are included)
     schema_rag = SchemaRAG(embedding_function=ef)
-    schema_rag.index_database(db_path, table_descriptions=TABLE_DESCRIPTIONS)
+    schema_rag.index_database(db_path, table_descriptions=table_descriptions)
 
-    doc_rag = DocumentRAG(embedding_function=ef)
-    doc_rag.index_pdf(pdf_path, source_name=Path(pdf_path).name)
+    has_doc_questions = any(q.get("category") == "document" for q in questions)
+    doc_rag: DocumentRAG | None = None
+    doc_names: list[str] = []
+    if has_doc_questions and pdf_path is not None:
+        doc_rag = DocumentRAG(embedding_function=ef)
+        doc_rag.index_pdf(pdf_path, source_name=Path(pdf_path).name)
+        doc_names = [d["source"] for d in doc_rag.list_documents()]
 
     all_tables = get_table_names(db_path)
-    doc_names = [d["source"] for d in doc_rag.list_documents()]
     full_schema, full_samples = _full_db_context(db_path)
     full_prompt_tokens = estimate_tokens(full_schema + "\n" + full_samples)
 
@@ -281,7 +298,7 @@ def run_evaluation(
             return route_question(
                 q_text,
                 has_database=True,
-                has_documents=True,
+                has_documents=bool(doc_names),
                 table_names=all_tables,
                 document_names=doc_names,
                 client=llm_client,
@@ -334,8 +351,10 @@ def run_evaluation(
                     "reference_sql": ref_sql,
                     "sql_with_rag": None,
                     "sql_with_rag_correct": None,
+                    "sql_with_rag_error": None,
                     "sql_without_rag": None,
                     "sql_without_rag_correct": None,
+                    "sql_without_rag_error": None,
                 }
             )
 
@@ -347,28 +366,33 @@ def run_evaluation(
                             q_text, rag_schema, rag_samples, client=llm_client, model=resolved_model
                         )
                     )
-                    df_rag = run_query(sql_rag, db_path)
                     row["sql_with_rag"] = sql_rag
+                    df_rag = run_query(sql_rag, db_path)
                     row["sql_with_rag_correct"] = dataframes_equivalent(df_rag, ref_df)
                 except Exception as err:
-                    row["sql_with_rag"] = f"ERROR: {err}"
+                    row["sql_with_rag_error"] = str(err)
+                    if row["sql_with_rag"] is None:
+                        row["sql_with_rag"] = f"ERROR: {err}"
                     row["sql_with_rag_correct"] = False
 
-                # Run LLM WITHOUT Schema RAG (all 10 tables)
+                # Run LLM WITHOUT Schema RAG (all tables)
                 try:
                     sql_no_rag = pacer.run(
                         lambda: natural_language_to_sql(
                             q_text, full_schema, full_samples, client=llm_client, model=resolved_model
                         )
                     )
-                    df_no_rag = run_query(sql_no_rag, db_path)
                     row["sql_without_rag"] = sql_no_rag
+                    df_no_rag = run_query(sql_no_rag, db_path)
                     row["sql_without_rag_correct"] = dataframes_equivalent(df_no_rag, ref_df)
                 except Exception as err:
-                    row["sql_without_rag"] = f"ERROR: {err}"
+                    row["sql_without_rag_error"] = str(err)
+                    if row["sql_without_rag"] is None:
+                        row["sql_without_rag"] = f"ERROR: {err}"
                     row["sql_without_rag_correct"] = False
 
         else:  # category == "document"
+            assert doc_rag is not None
             expected_file = item["expected_file"]
             expected_page = int(item["expected_page"])
             expected_keywords = [kw.lower() for kw in item.get("expected_keywords", [])]
@@ -438,9 +462,21 @@ def run_evaluation(
         len(sql_rows), 1
     )
 
-    doc_hit_at_1 = sum(1 for r in doc_rows if r["page_hit_at_1"]) / max(len(doc_rows), 1)
-    doc_hit_at_k = sum(1 for r in doc_rows if r["page_hit_at_k"]) / max(len(doc_rows), 1)
-    doc_mrr = sum(r["reciprocal_rank"] for r in doc_rows) / max(len(doc_rows), 1)
+    doc_hit_at_1 = (
+        sum(1 for r in doc_rows if r["page_hit_at_1"]) / len(doc_rows)
+        if doc_rows
+        else None
+    )
+    doc_hit_at_k = (
+        sum(1 for r in doc_rows if r["page_hit_at_k"]) / len(doc_rows)
+        if doc_rows
+        else None
+    )
+    doc_mrr = (
+        sum(r["reciprocal_rank"] for r in doc_rows) / len(doc_rows)
+        if doc_rows
+        else None
+    )
 
     sql_acc_with_rag: float | None = None
     sql_acc_without_rag: float | None = None
@@ -455,13 +491,15 @@ def run_evaluation(
             sum(1 for r in sql_rows if r["sql_without_rag_correct"]) / max(len(sql_rows), 1) * 100.0,
             1,
         )
-        doc_answer_acc = round(
-            sum(1 for r in doc_rows if r["answer_keyword_hit"]) / max(len(doc_rows), 1) * 100.0,
-            1,
-        )
+        if doc_rows:
+            doc_answer_acc = round(
+                sum(1 for r in doc_rows if r["answer_keyword_hit"]) / len(doc_rows) * 100.0,
+                1,
+            )
 
     report = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "dataset": dataset,
         "mode": mode,
         "provider": resolved_provider if is_live else None,
         "model": resolved_model if is_live else None,
@@ -478,9 +516,9 @@ def run_evaluation(
             "avg_prompt_token_savings_pct": round(avg_token_savings, 1),
             "sql_accuracy_with_rag_pct": sql_acc_with_rag,
             "sql_accuracy_without_rag_pct": sql_acc_without_rag,
-            "doc_page_hit_at_1_pct": round(doc_hit_at_1 * 100.0, 1),
-            "doc_page_hit_at_k_pct": round(doc_hit_at_k * 100.0, 1),
-            "doc_mrr": round(doc_mrr, 3),
+            "doc_page_hit_at_1_pct": round(doc_hit_at_1 * 100.0, 1) if doc_hit_at_1 is not None else None,
+            "doc_page_hit_at_k_pct": round(doc_hit_at_k * 100.0, 1) if doc_hit_at_k is not None else None,
+            "doc_mrr": round(doc_mrr, 3) if doc_mrr is not None else None,
             "doc_answer_accuracy_pct": doc_answer_acc,
         },
         "results": results,
@@ -504,26 +542,47 @@ def load_latest_results(path: Path | str | None = None) -> dict | None:
 
 def _print_summary(report: dict) -> None:
     s = report["summary"]
-    print(f"\n=== N2SQL 30-Question Benchmark ({report['mode']}) ===")
-    print(f"Router Accuracy (30 Qs):         {s['router_accuracy_pct']}%")
+    print(
+        f"\n=== N2SQL {report['total_questions']}-Question Benchmark "
+        f"({report.get('dataset', 'restaurant')}, {report['mode']}) ==="
+    )
+    print(f"Router Accuracy ({report['total_questions']} Qs):         {s['router_accuracy_pct']}%")
     print(f"Schema RAG Table Recall@{report['schema_top_k']}:      {s['schema_table_recall_pct']}% (Exact: {s['schema_exact_match_pct']}%)")
     print(f"Avg Prompt Token Reduction:      {s['avg_prompt_token_savings_pct']}%")
     if s["sql_accuracy_with_rag_pct"] is not None:
         print(f"SQL Accuracy WITH Schema RAG:    {s['sql_accuracy_with_rag_pct']}%")
         print(f"SQL Accuracy WITHOUT Schema RAG: {s['sql_accuracy_without_rag_pct']}%")
-    print(f"Document RAG Page Hit@1:         {s['doc_page_hit_at_1_pct']}%")
-    print(f"Document RAG Page Hit@{report['doc_top_k']}:         {s['doc_page_hit_at_k_pct']}% (MRR: {s['doc_mrr']})")
+    if s["doc_page_hit_at_1_pct"] is not None:
+        print(f"Document RAG Page Hit@1:         {s['doc_page_hit_at_1_pct']}%")
+        print(f"Document RAG Page Hit@{report['doc_top_k']}:         {s['doc_page_hit_at_k_pct']}% (MRR: {s['doc_mrr']})")
     if s["doc_answer_accuracy_pct"] is not None:
         print(f"Document Grounded Answer Acc:    {s['doc_answer_accuracy_pct']}%")
 
 
 if __name__ == "__main__":
     load_dotenv()
-    parser = argparse.ArgumentParser(description="Run the N2SQL 30-question RAG benchmark.")
+    parser = argparse.ArgumentParser(description="Run the N2SQL RAG evaluation benchmark.")
     parser.add_argument(
         "--live",
         action="store_true",
         help="Run full live LLM SQL (with vs without RAG) & Document QA evaluation.",
+    )
+    parser.add_argument(
+        "--dataset",
+        default="restaurant",
+        choices=["restaurant", "pension"],
+        help="Benchmark dataset to evaluate.",
+    )
+    parser.add_argument(
+        "--sql-only",
+        action="store_true",
+        help="Evaluate only SQL questions from the selected benchmark.",
+    )
+    parser.add_argument("--benchmark", default=None, help="Optional path to custom benchmark JSON.")
+    parser.add_argument(
+        "--save-path",
+        default=None,
+        help="Optional output path for JSON results (defaults to eval/latest_results.json for restaurant, or required/pension_results.json for pension).",
     )
     parser.add_argument(
         "--provider",
@@ -540,8 +599,16 @@ if __name__ == "__main__":
 
     api_key = os.getenv("GOOGLE_API_KEY", "")
     mode = "full" if args.live else "retrieval_only"
+    default_save = (
+        EVAL_DIR / "pension_baseline.json"
+        if args.dataset == "pension"
+        else LATEST_RESULTS_FILE
+    )
+    save_target = Path(args.save_path) if args.save_path else default_save
     report = run_evaluation(
         mode=mode,
+        dataset=args.dataset,
+        sql_only=args.sql_only,
         provider=args.provider,
         api_key=api_key,
         aws_region=args.region,
@@ -549,5 +616,7 @@ if __name__ == "__main__":
         embedding_mode=args.embedding,
         schema_top_k=args.schema_k,
         doc_top_k=args.doc_k,
+        benchmark_path=args.benchmark,
+        save_path=save_target,
     )
     _print_summary(report)

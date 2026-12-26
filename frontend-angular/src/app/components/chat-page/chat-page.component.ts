@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -32,11 +32,28 @@ export class ChatPageComponent implements OnInit {
   readonly wrongPickerMessageId = signal<number | null>(null);
   readonly selectedReason = signal<FeedbackReason | null>(null);
 
-  readonly sampleQuestions = [
+  private readonly pensionSampleQuestions = [
+    'How many customers are in each pension plan type?',
+    'What is the total contribution amount in SEK for each year?',
+    'Which 5 customers have the highest total approved claim payouts in SEK?',
+  ];
+
+  private readonly restaurantSampleQuestions = [
     'How many stores are there?',
     'How many customers are in each loyalty tier?',
     'What are the top 3 menu items by price?',
   ];
+
+  readonly sampleQuestions = computed<string[]>(() => {
+    const db = this.state.status()?.database?.toLowerCase() ?? '';
+    if (db === 'pension.db') {
+      return this.pensionSampleQuestions;
+    }
+    if (db === 'enterprise.db') {
+      return this.restaurantSampleQuestions;
+    }
+    return [];
+  });
 
   ngOnInit(): void {
     if (!this.state.status() && !this.state.statusLoading()) {

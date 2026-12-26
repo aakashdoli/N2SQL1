@@ -29,7 +29,15 @@ describe('N2sqlService', () => {
     httpMock.verify();
   });
 
-  it('calls only the configured .NET API for status', () => {
+  it('calls only the configured .NET API for healthz and status', () => {
+    service.getHealthz().subscribe((res) => {
+      expect(res.status).toBe('ok');
+    });
+
+    const healthReq = httpMock.expectOne(`${baseUrl}/healthz`);
+    expect(healthReq.request.method).toBe('GET');
+    healthReq.flush({ status: 'ok' });
+
     service.getStatus().subscribe((res) => {
       expect(res.database).toBe('enterprise.db');
       expect(res.tables).toEqual(['stores']);

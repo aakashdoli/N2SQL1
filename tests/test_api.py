@@ -15,8 +15,31 @@ def api_client(monkeypatch):
     # Ensure tests stay offline even when a local .env provides API keys
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    app = create_app(load_default_db=True)
+    app = create_app(load_default_db=True, demo_dataset="restaurant")
     return TestClient(app), app.state.service
+
+
+def test_demo_env_defaults_to_pension_and_supports_restaurant(monkeypatch):
+    monkeypatch.setenv("N2SQL_LOAD_DEMO", "true")
+    monkeypatch.delenv("N2SQL_DEMO", raising=False)
+    monkeypatch.delenv("N2SQL_DB_PATH", raising=False)
+
+    pension_app = create_app()
+    pension_health = TestClient(pension_app).get("/health").json()
+    assert pension_health["database"] == "pension.db"
+    assert set(pension_health["tables"]) == {
+        "customers",
+        "pension_plans",
+        "contributions",
+        "insurance_policies",
+        "claims",
+    }
+
+    monkeypatch.setenv("N2SQL_DEMO", "restaurant")
+    rest_app = create_app()
+    rest_health = TestClient(rest_app).get("/health").json()
+    assert rest_health["database"] == "enterprise.db"
+    assert len(rest_health["tables"]) == 10
 
 
 def test_health_and_schema_endpoints(api_client):

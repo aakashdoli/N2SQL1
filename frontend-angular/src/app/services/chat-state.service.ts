@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 
 import {
+  ApiConnectionState,
   BackendStatus,
   ChatMessage,
   FeedbackRating,
@@ -19,6 +20,7 @@ export class ChatStateService {
   readonly draftQuestion = signal('');
   readonly loading = signal(false);
 
+  readonly connectionState = signal<ApiConnectionState>('checking');
   readonly status = signal<BackendStatus | null>(null);
   readonly statusLoading = signal(false);
   readonly statusError = signal<string | null>(null);
@@ -26,14 +28,33 @@ export class ChatStateService {
   refreshStatus(): void {
     this.statusLoading.set(true);
     this.statusError.set(null);
-    this.api.getStatus().subscribe({
-      next: (data) => {
-        this.status.set(data);
-        this.statusLoading.set(false);
+    this.connectionState.set('checking');
+
+    // Check .NET API first via /healthz, then check the Python AI service via /api/status
+    this.api.getHealthz().subscribe({
+      next: () => {
+        this.api.getStatus().subscribe({
+          next: (data) => {
+            this.status.set(data);
+            this.connectionState.set('connected');
+            this.statusLoading.set(false);
+          },
+          error: (err) => {
+            this.status.set(null);
+            this.connectionState.set('ai_offline');
+            this.statusError.set(
+              formatApiError(err, 'The AI service is offline. Make sure the Python API is running.'),
+            );
+            this.statusLoading.set(false);
+          },
+        });
       },
       error: (err) => {
         this.status.set(null);
-        this.statusError.set(formatApiError(err, 'Could not check backend status.'));
+        this.connectionState.set('dotnet_offline');
+        this.statusError.set(
+          formatApiError(err, 'Cannot reach the .NET API. Make sure the .NET backend is running.'),
+        );
         this.statusLoading.set(false);
       },
     });

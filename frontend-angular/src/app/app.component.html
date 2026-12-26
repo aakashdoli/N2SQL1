@@ -29,12 +29,15 @@
     </nav>
 
     <div class="api-indicator">
-      @if (state.statusLoading()) {
+      @if (state.connectionState() === 'checking') {
         <span class="status-dot status-wait" aria-hidden="true"></span>
-        <span class="status-text">Checking API...</span>
-      } @else if (state.status()) {
+        <span class="status-text">Checking...</span>
+      } @else if (state.connectionState() === 'connected') {
         <span class="status-dot status-ok" aria-hidden="true"></span>
-        <span class="status-text">.NET API connected</span>
+        <span class="status-text">Connected</span>
+      } @else if (state.connectionState() === 'ai_offline') {
+        <span class="status-dot status-wait" aria-hidden="true"></span>
+        <span class="status-text">AI service offline</span>
       } @else {
         <span class="status-dot status-err" aria-hidden="true"></span>
         <span class="status-text">.NET API offline</span>
