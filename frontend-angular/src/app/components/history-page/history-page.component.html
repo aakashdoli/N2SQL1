@@ -1,0 +1,127 @@
+<div class="history-page">
+  <div class="page-head">
+    <div>
+      <h1>Query History</h1>
+      <p class="subtitle">Saved questions, accuracy summary, and response times.</p>
+    </div>
+    <button
+      type="button"
+      class="btn-outline"
+      [disabled]="loading()"
+      (click)="refresh()"
+    >
+      {{ loading() ? 'Refreshing...' : 'Refresh' }}
+    </button>
+  </div>
+
+  @if (loading() && !summary() && !error()) {
+    <div class="state-box" role="status">Loading history and summary...</div>
+  } @else if (error()) {
+    <div class="error-banner" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="btn-retry" (click)="refresh()">Try again</button>
+    </div>
+  } @else {
+    @if (summary(); as s) {
+      <section class="summary-grid" aria-label="History summary">
+        <div class="stat-card">
+          <div class="stat-label">Total questions</div>
+          <div class="stat-value">{{ s.totalQuestions }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Successful</div>
+          <div class="stat-value stat-ok">{{ s.successfulQuestions }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Failed</div>
+          <div class="stat-value stat-fail">{{ s.failedQuestions }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Percent correct</div>
+          @if (s.feedbackCount === 0) {
+            <div class="stat-value stat-muted">Not measured yet</div>
+          } @else {
+            <div class="stat-value">
+              {{ s.percentCorrectDisplay }}
+              <span class="stat-sub">({{ formatRatingCount(s.feedbackCount) }})</span>
+            </div>
+          }
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Median time</div>
+          <div class="stat-value">{{ formatMedianMs(s.medianResponseTimeMs) }}</div>
+        </div>
+      </section>
+    }
+
+    @if (items().length === 0) {
+      <div class="state-box empty-box">
+        <h2>No questions yet</h2>
+        <p>Ask a question in Chat to start building your history.</p>
+        <a routerLink="/chat" class="btn-link">Go to Chat</a>
+      </div>
+    } @else {
+      <section class="history-list" aria-label="Saved questions">
+        @for (item of items(); track item.id) {
+          <article class="history-card">
+            <div class="card-top">
+              <div class="badges">
+                <span
+                  class="badge"
+                  [class.badge-ok]="item.succeeded"
+                  [class.badge-fail]="!item.succeeded"
+                >
+                  {{ item.succeeded ? 'Success' : 'Failed' }}
+                </span>
+                <span class="badge badge-route">{{ item.route | uppercase }}</span>
+                <span class="badge badge-muted">{{ item.responseTimeMs | number }} ms</span>
+
+                @if (item.feedback === 'correct') {
+                  <span class="badge badge-ok">Feedback: Correct</span>
+                } @else if (item.feedback === 'wrong') {
+                  <span class="badge badge-warn">
+                    Feedback: Wrong{{ item.feedbackReason ? ' · ' + reasonLabel(item.feedbackReason) : '' }}
+                  </span>
+                } @else if (item.succeeded) {
+                  <span class="badge badge-muted">No feedback</span>
+                }
+              </div>
+
+              <time class="timestamp" [attr.datetime]="item.createdAtUtc">
+                {{ formatLocalTime(item.createdAtUtc) }}
+              </time>
+            </div>
+
+            <p class="question-text">{{ item.question }}</p>
+
+            @if (item.generatedSql) {
+              <pre class="sql-preview"><code>{{ item.generatedSql }}</code></pre>
+            }
+          </article>
+        }
+      </section>
+
+      <nav class="pagination" aria-label="History pages">
+        <button
+          type="button"
+          class="btn-outline"
+          [disabled]="page() <= 1 || loading()"
+          (click)="previousPage()"
+        >
+          Previous
+        </button>
+        <span class="page-info">
+          Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} total)
+        </span>
+        <button
+          type="button"
+          class="btn-outline"
+          [disabled]="page() >= totalPages() || loading()"
+          (click)="nextPage()"
+        >
+          Next
+        </button>
+      </nav>
+    }
+  }
+</div>
