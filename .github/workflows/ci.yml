@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  dotnet-tests:
+    name: .NET Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore and test .NET solution
+        working-directory: backend-dotnet
+        run: dotnet test N2Sql.sln --verbosity minimal
+
+  angular-tests-and-build:
+    name: Angular Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-angular/package-lock.json
+      - name: Install Angular dependencies
+        working-directory: frontend-angular
+        run: npm ci
+      - name: Run Angular unit tests
+        working-directory: frontend-angular
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm test
+      - name: Build Angular bundle
+        working-directory: frontend-angular
+        run: npm run build
+
+  python-tests:
+    name: Python Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run pytest
+        run: pytest tests/ -q
+
+  node-tests:
+    name: Node Webhook Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dialogflow-webhook/package-lock.json
+      - name: Install Node dependencies
+        working-directory: dialogflow-webhook
+        run: npm ci
+      - name: Run Node tests
+        working-directory: dialogflow-webhook
+        run: npm test
+
+  docker-compose-smoke:
+    name: Docker Build & Compose Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start stack without API key
+        env:
+          GOOGLE_API_KEY: ""
+        run: docker compose up -d --build --wait
+      - name: Verify Angular page, /healthz, /api/status, and non-root containers
+        run: |
+          curl -fsS http://localhost:4200/ | grep -q "N2SQL"
+          curl -fsS http://localhost:5050/healthz | grep -q '"status":"ok"'
+          curl -fsS http://localhost:5050/api/status | grep -q '"database":"pension.db"'
+          for svc in python-api dotnet-api angular-web; do
+            uid=$(docker compose exec -T "$svc" id -u)
+            echo "$svc UID=$uid"
+            test "$uid" != "0"
+          done
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
