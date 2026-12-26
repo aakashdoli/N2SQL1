@@ -32,17 +32,19 @@
       <div class="empty-state">
         <h2>Ask a question about your data</h2>
         <p>Questions go through the .NET API to the SQL and PDF assistant, and each answer is saved to History.</p>
-        <div class="sample-list">
-          @for (sample of sampleQuestions; track sample) {
-            <button
-              type="button"
-              class="sample-chip"
-              (click)="useSampleQuestion(sample)"
-            >
-              {{ sample }}
-            </button>
-          }
-        </div>
+        @if (sampleQuestions().length > 0) {
+          <div class="sample-list">
+            @for (sample of sampleQuestions(); track sample) {
+              <button
+                type="button"
+                class="sample-chip"
+                (click)="useSampleQuestion(sample)"
+              >
+                {{ sample }}
+              </button>
+            }
+          </div>
+        }
       </div>
     }
 
@@ -132,7 +134,7 @@
               @if (canRate(msg)) {
                 <div class="feedback-bar" aria-label="Rate this answer">
                   <div class="feedback-controls">
-                    <span class="feedback-prompt">Was this helpful?</span>
+                    <span class="feedback-prompt">Is this answer correct?</span>
                     <button
                       type="button"
                       class="btn-rate btn-correct"
