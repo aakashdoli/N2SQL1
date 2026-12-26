@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+N2Sql.Api.Tests/
+.env
+.env.*
+.local/
+Library/
+.DS_Store
