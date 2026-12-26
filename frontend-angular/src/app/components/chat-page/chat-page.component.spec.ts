@@ -12,6 +12,7 @@ describe('ChatPageComponent', () => {
 
   beforeEach(async () => {
     apiSpy = jasmine.createSpyObj<N2sqlService>('N2sqlService', [
+      'getHealthz',
       'getStatus',
       'sendChat',
       'submitFeedback',
@@ -20,6 +21,7 @@ describe('ChatPageComponent', () => {
       'uploadDatabase',
       'deleteDatabase',
     ]);
+    apiSpy.getHealthz.and.returnValue(of({ status: 'ok' }));
     apiSpy.getStatus.and.returnValue(
       of({ status: 'ok', database: 'enterprise.db', tables: ['stores'], documents: [] }),
     );
@@ -74,6 +76,7 @@ describe('ChatPageComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Burger at $10.49.');
     expect(text).not.toContain('\\$10.49');
+    expect(text).toContain('Is this answer correct?');
     expect(text).toContain('SELECT item_name, price_usd FROM menu_items LIMIT 1;');
 
     const correctBtn: HTMLButtonElement | null =
@@ -193,5 +196,27 @@ describe('ChatPageComponent', () => {
     const text = secondFixture.nativeElement.textContent as string;
     expect(text).toContain('Persisted question');
     expect(text).toContain('Persisted answer');
+  });
+
+  it('shows pension samples for pension.db, restaurant samples for enterprise.db, and none for uploaded files', () => {
+    const fixture = TestBed.createComponent(ChatPageComponent);
+
+    state.status.set({ status: 'ok', database: 'pension.db', tables: ['customers'], documents: [] });
+    fixture.detectChanges();
+    let chips: NodeListOf<HTMLButtonElement> =
+      fixture.nativeElement.querySelectorAll('.sample-chip');
+    expect(chips.length).toBe(3);
+    expect(chips[0].textContent).toContain('pension plan');
+
+    state.status.set({ status: 'ok', database: 'enterprise.db', tables: ['stores'], documents: [] });
+    fixture.detectChanges();
+    chips = fixture.nativeElement.querySelectorAll('.sample-chip');
+    expect(chips.length).toBe(3);
+    expect(chips[0].textContent).toContain('stores');
+
+    state.status.set({ status: 'ok', database: 'uploaded_sales.csv', tables: ['sales'], documents: [] });
+    fixture.detectChanges();
+    chips = fixture.nativeElement.querySelectorAll('.sample-chip');
+    expect(chips.length).toBe(0);
   });
 });

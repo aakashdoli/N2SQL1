@@ -43,6 +43,10 @@ export class N2sqlService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = API_CONFIG.baseUrl.replace(/\/+$/, '');
 
+  getHealthz(): Observable<{ status: string }> {
+    return this.http.get<{ status: string }>(`${this.baseUrl}/healthz`);
+  }
+
   getStatus(): Observable<BackendStatus> {
     return this.http.get<BackendStatus>(`${this.baseUrl}/api/status`);
   }

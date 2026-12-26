@@ -1,4 +1,5 @@
 export type RoutingMode = 'auto' | 'sql' | 'document' | 'hybrid';
+export type ApiConnectionState = 'checking' | 'connected' | 'ai_offline' | 'dotnet_offline';
 export type FeedbackRating = 'correct' | 'wrong';
 export type FeedbackReason =
   | 'wrong_sql'
