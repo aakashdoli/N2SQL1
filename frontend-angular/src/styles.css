@@ -8,9 +8,28 @@ html,
 body {
   margin: 0;
   padding: 0;
-  height: 100%;
-  background: #0b0f19;
+  min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  background: #0b1120;
   color: #f1f5f9;
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
