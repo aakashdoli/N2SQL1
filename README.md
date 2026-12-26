@@ -1,194 +1,130 @@
-# N2SQL — Agentic SQL + Document RAG Workspace
+# N2SQL — Natural Language to SQL & Document Assistant
 
-A Streamlit application combining **Text-to-SQL with ChromaDB Schema RAG**, **PDF Document RAG with file & page citations**, a **Smart Query Router**, and a **30-question Evaluation Benchmark** — supporting both **Google Gemini (`google-genai`)** and **AWS Bedrock (Anthropic Claude via `boto3` Converse API)**.
+![.NET 10](https://img.shields.io/badge/.NET-10%20LTS-512BD4)
+![Angular 19](https://img.shields.io/badge/Angular-19-dd0031)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
-![Python](https://img.shields.io/badge/Python-3.10+-blue)
-![Angular](https://img.shields.io/badge/Angular-19-dd0031)
-![Node.js](https://img.shields.io/badge/Node.js-Express%20Webhook-339933)
-![Dialogflow CX](https://img.shields.io/badge/GCP-Dialogflow%20CX%20%2B%20Cloud%20Run-4285F4)
-![AWS Bedrock](https://img.shields.io/badge/AWS%20Bedrock-Claude%20%2B%20Boto3-orange)
-![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)
-![License](https://img.shields.io/badge/License-MIT-green)
+## What It Does
 
-## What's Inside
+N2SQL lets you ask plain-English questions about a SQLite database or an uploaded PDF. It generates a read-only SQL query, runs it, explains the result, and saves each question (without answer rows or keys) so you can rate answers and track accuracy over time.
 
-- **Dialogflow CX + Node.js (Express) Cloud Run Webhook** — Full Dialogflow CX fulfillment webhook (`dialogflow-webhook/`) with intent routing (`ask_about_data`, `ask_about_document`, `help`, smart fallback), Dialogflow Messenger rich cards (SQL accordion + PDF page source cards), shared-secret auth, Cloud Run `Dockerfile`, and deployment script (`dialogflow/deploy-cloudrun.sh`).
-- **Angular 19 Web Chat UI** — Standalone TypeScript Angular frontend (`frontend-angular/`) calling the Node.js gateway (`HttpClient` + Signals) with SQL result tables, PDF upload & source drawers, Gemini/Bedrock switching, and a built-in **Dialogflow CX Messenger** widget launcher.
-- **FastAPI REST Backend** — Production HTTP API (`api/main.py` + `Dockerfile.api`) exposing N2SQL's Schema RAG, Document RAG, and Router to Node.js, Dialogflow CX, and Angular.
-- **Multi-Provider LLM Engine (Google Gemini & AWS Bedrock Claude)** — Switch seamlessly between Google Gemini (`gemini-2.5-flash` / `2.5-pro`) and **Anthropic Claude on AWS Bedrock** (`claude-3-5-haiku`, `claude-3-7-sonnet`, `claude-sonnet-4`) powered by the `boto3` `bedrock-runtime` **Converse API**, plus optional **AWS Bedrock Titan Text Embeddings v2** (`amazon.titan-embed-text-v2:0`).
+The default demo uses a made-up Swedish pension and insurance database (200 synthetic customers named `Customer 001` to `Customer 200`, amounts in SEK, no personal numbers). **This is a personal portfolio project with no link to any bank.**
 
-- **Schema RAG (ChromaDB)** — Indexes each SQLite table's description, columns, and sample values in ChromaDB. For every question, retrieves only the top-K relevant tables and passes those to Gemini, cutting schema prompt tokens by **~68%** on the 10-table enterprise database.
-- **Document RAG (PDF + ChromaDB)** — Dedicated **📄 Documents** tab and sidebar uploader to upload one or more PDFs (or use the bundled 8-page operations handbook), preview extracted pages, search PDFs offline or with AI synthesis, and get exact **`[filename, p. N]`** citations.
-- **Smart Query Router (SQL / PDF / Hybrid)** — Automatically classifies each question as **SQL** (structured database analytics), **Document** (PDF policies, SLAs, rules, guidelines), or **Hybrid** (combining database metrics with PDF policy thresholds), plus a **None (PDFs only)** mode.
-- **30-Question Evaluation Suite** — Built-in benchmark (`eval/benchmark_30.json`) with **15 SQL questions** (comparing **SQL Accuracy With Schema RAG vs Without Schema RAG**, Table Recall@K, and Prompt Token Reduction) and **15 Document questions** (measuring **Page Hit@1**, **Page Hit@K**, **MRR**, and grounded answer accuracy), plus **Router Accuracy** across all 30 questions.
-- **Enforced Read-Only SQL Safety** — Multi-layer protection: single-statement `SELECT`/`WITH` validation, SQLite read-only URI mode (`mode=ro`), SQLite `set_authorizer` blocking writes/DDL/PRAGMA/ATTACH, and upload/identifier sanitization.
+## Screenshots
 
-## Benchmark Results (30 Questions · Live Gemini 2.5 Flash Run)
+| Chat with SQL, result table, and rating buttons | Wrong-answer reason picker |
+| --- | --- |
+| ![Chat answer](docs/screenshots/01-chat-answer.png) | ![Wrong reason picker](docs/screenshots/02-chat-wrong-reasons.png) |
 
-Full results saved in [`eval/latest_results.json`](eval/latest_results.json) (15 SQL questions across 10 tables + 15 PDF questions across 8 pages):
+| Query history and accuracy summary | Clear error when `.NET API` is offline |
+| --- | --- |
+| ![History summary](docs/screenshots/03-history-summary.png) | ![Offline error](docs/screenshots/04-dotnet-offline-error.png) |
 
-| Metric | Score |
-|--------|-------|
-| **SQL Execution Accuracy — With Schema RAG** | **100.0%** (15/15) |
-| **SQL Execution Accuracy — Without Schema RAG (Full 10-table Schema)** | **100.0%** (15/15) |
-| **Avg Schema Prompt Token Reduction (RAG vs. No-RAG)** | **68.4% fewer tokens** |
-| **Schema RAG Table Recall@3** | **100.0%** (15/15) |
-| **Router Accuracy (SQL vs. Document across 30 Qs)** | **100.0%** (30/30) |
-| **Document RAG Page Hit@1 / Hit@3 (MRR)** | **100.0% / 100.0% (MRR 1.000)** |
-| **Document Grounded Answer Strict Keyword Match** | **73.3%** (11/15 strict; concise direct answers) |
+| Mobile Chat (390 px) | Mobile History (390 px) |
+| --- | --- |
+| ![Mobile chat](docs/screenshots/05-mobile-chat-390px.png) | ![Mobile history](docs/screenshots/06-mobile-history-390px.png) |
 
-> **Key takeaway:** Schema RAG matched **100.0% SQL execution accuracy** against the full-schema baseline (**100.0% vs. 100.0%**) while cutting schema prompt tokens by **68.4%** per query — demonstrating lossless accuracy with a ~3× reduction in schema context cost.
+## How It Works
 
-Run the **Full Live Eval** anytime from the **Evaluation** tab or CLI (`python -m src.evaluation --live --provider gemini` or `--provider bedrock`).
-
-## Architecture
-
-```
-      Angular 19 Web Chat / Dialogflow CX Messenger / Streamlit UI
-                                    │
-                                    ▼
-              ┌─────────────────────────────────────────┐
-              │  Dialogflow CX Agent (Intents/Fallback) │
-              │    → Node.js Express Webhook (Cloud Run)│
-              └────────────────────┬────────────────────┘
-                                   │ POST /api/query
-                                   ▼
-              ┌─────────────────────────────────────────┐
-              │  N2SQL Python FastAPI + Smart Router    │
-              └──────────┬─────────────────────┬────────┘
-                         │ SQL Route           │ Document Route
-                         ▼                     ▼
-             ┌────────────────────┐  ┌─────────────────────────┐
-             │  ChromaDB Schema   │  │   ChromaDB Document     │
-             │  RAG (Top-K Tables)│  │   RAG (Top-K PDF Chunks)│
-             └─────────┬──────────┘  └────────────┬────────────┘
-                       ▼                          ▼
-             ┌────────────────────┐  ┌─────────────────────────┐
-             │ Gemini / AWS       │  │ Gemini / AWS Bedrock    │
-             │ Bedrock (Claude)   │  │ Grounded Answer         │
-             └─────────┬──────────┘  └─────────────────────────┘
-                       ▼
-             ┌────────────────────┐
-             │ Read-Only SQLite   │
-             │ Execution + Summary│
-             └────────────────────┘
+```text
+  Angular 19 (:4200)
+         │  HTTP JSON (no AI keys in browser)
+         ▼
+  .NET 10 Web API (:5050) ───────────► SQLite History DB (/data/history.db)
+         │  Typed HttpClient (60s)      • Saves question, route, SQL, timing, feedback
+         ▼                              • Never saves answer rows, keys, or error text
+  Python FastAPI (:8001)
+         │  ChromaDB Schema RAG + PDF RAG
+         ├───────────────────────────► Google Gemini API (or AWS Bedrock)
+         └───────────────────────────► Read-only SQLite DB (pension.db / uploads)
 ```
 
-## Quick Start
+- **Angular 19 (`frontend-angular/`):** Talks only to the `.NET API`. Split into Chat (`/chat`), Upload, and History (`/history`) views.
+- **.NET 10 API (`backend-dotnet/`):** Validates requests, proxies uploads and chat calls to Python, stores history and feedback via EF Core + SQLite migrations, and keeps AI keys off the browser.
+- **Python FastAPI (`api/`, `src/`):** Retrieves relevant tables via ChromaDB Schema RAG, generates SQL with Gemini (or AWS Bedrock), runs read-only SQLite queries, and indexes uploaded PDFs.
 
-### 1. Clone and install
+## Start in 3 Steps
+
+Requires Docker Desktop (or Docker Engine with Compose) and an optional [Google Gemini API key](https://aistudio.google.com/apikey).
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/aakashdoli/N2SQL1.git
+   cd N2SQL1
+   ```
+2. **Add your Gemini API key (optional — the app still starts without one):**
+   ```bash
+   cp .env.example .env
+   # Put GOOGLE_API_KEY=your-key inside .env (never commit .env)
+   ```
+3. **Start Angular, .NET, and Python together:**
+   ```bash
+   docker compose up --build
+   ```
+
+Open **http://localhost:4200** in your browser. Without `GOOGLE_API_KEY`, all three services still boot with `pension.db` loaded and return a clear message when you ask a question. History persists in the `history-data` Docker volume across restarts.
+
+## Evaluation Results
+
+All numbers below come directly from the saved JSON files using `gemini-2.5-flash`.
+
+### 15-Question Pension Benchmark (`eval/benchmark_pension.json`)
+
+Full details and failure analysis: [docs/pension-evaluation.md](docs/pension-evaluation.md).
+
+| Run | Mode | Answered | Matched Reference | Wrong / Different SQL | Service Errors | Avg Schema Tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Run 1 ([`pension_baseline.json`](eval/pension_baseline.json)) | With Schema RAG (`top_k=3`) | 15 / 15 | 15 / 15 (100.0%) | 0 | 0 | 472 (**34.9% fewer**) |
+| Run 1 ([`pension_baseline.json`](eval/pension_baseline.json)) | Without Schema RAG (5 tables) | 14 / 15 | 13 / 14 answered | 1 (`P15`) | 1 (`P13`, `503`) | 724 |
+| Run 2 ([`pension_run2.json`](eval/pension_run2.json)) | With Schema RAG (`top_k=3`) | 15 / 15 | 14 / 15 (93.3%) | 1 (`P15`) | 0 | 472 (**34.9% fewer**) |
+| Run 2 ([`pension_run2.json`](eval/pension_run2.json)) | Without Schema RAG (5 tables) | 15 / 15 | 15 / 15 (100.0%) | 0 | 0 | 724 |
+
+### 30-Question Restaurant + PDF Benchmark ([`eval/latest_results.json`](eval/latest_results.json))
+
+- **SQL (15 questions, 10 tables):** 15/15 (100.0%) With Schema RAG and 15/15 (100.0%) Without Schema RAG, with **68.4% fewer schema prompt tokens** and 100.0% Table Recall@3.
+- **PDF Document RAG (15 questions, 8 pages):** 100.0% Page Hit@1 (MRR 1.000), 11/15 (73.3%) strict keyword match on generated answers.
+- **Router (30 questions):** 30/30 (100.0%) route accuracy.
+
+**Safe conclusion:** Schema RAG cut schema prompt tokens (34.9% on 5 tables, 68.4% on 10 tables). These runs do **not** prove that Schema RAG increases SQL accuracy.
+
+## Limits
+
+- Small benchmarks (15 pension SQL questions; 30 restaurant/PDF questions) with wide variance per question.
+- Synthetic databases have clean column names and valid foreign keys, unlike messy legacy schemas.
+- `P15` in the pension benchmark has two reasonable interpretations across multi-plan customers, and Gemini alternated between them across the two runs.
+- Single-user local SQLite history with no authentication.
+
+## Tests
+
+All automated tests run offline without an API key, and run in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every pull request and push to `main`:
 
 ```bash
-git clone https://github.com/aakashdoli/N2SQL1.git
-cd N2SQL1
-python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+# .NET 10 xUnit tests (29 tests)
+cd backend-dotnet && dotnet test N2Sql.sln
+
+# Angular 19 unit tests (17 tests) and release bundle build
+cd frontend-angular && npm test && npm run build
+
+# Python pytest suite (113 tests)
+pytest tests/ -q
+
+# Node.js Dialogflow webhook tests (4 tests)
+npm --prefix dialogflow-webhook test
 ```
 
-### 2. Configure an LLM provider (Google Gemini or AWS Bedrock)
+## How I Used AI Tools
 
-Copy `.env.example` to `.env`:
+AI coding tools wrote most of the code in this upgrade and helped review it. I set the goals, decided what to build and approved each change.
 
-```bash
-cp .env.example .env
-```
+---
 
-- **Google Gemini:** Paste your free key from [Google AI Studio](https://aistudio.google.com/apikey) into `GOOGLE_API_KEY` (or enter it directly in the sidebar).
-- **AWS Bedrock (Claude via Boto3):** Set `AWS_REGION` (e.g. `us-east-1`) and configure credentials via `~/.aws/credentials`, an IAM role, `.env` (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), or directly in the sidebar, and ensure Claude model access is enabled in your AWS Bedrock console.
+## Other Interfaces (Optional)
 
-### 3. Seed demo datasets (optional — app auto-seeds on launch)
-
-```bash
-python -m src.seed_enterprise   # 10-table QuickBite enterprise DB
-python -m src.seed_docs         # 8-page QuickBite operations handbook PDF
-python -m src.seed_db           # McDonald's consumer survey demo DB
-```
-
-### 4. Run the Streamlit app (all-in-one)
-
-```bash
-streamlit run app.py
-```
-
-Open `http://localhost:8501` — use **Chat**, **Documents**, and **Evaluation**.
-
-### 5. Run the Full Stack (Python FastAPI + Node.js Dialogflow Webhook + Angular 19)
-
-```bash
-# Terminal 1: N2SQL Python FastAPI backend (:8001)
-uvicorn api.main:app --host 127.0.0.1 --port 8001 --reload
-
-# Terminal 2: Node.js Express Dialogflow CX Webhook & Chat Gateway (:8080)
-cd dialogflow-webhook && npm install && npm start
-
-# Terminal 3: Angular 19 Chat Frontend (:4200)
-cd frontend-angular && npm install && npm start
-```
-
-See [`dialogflow/SETUP_GUIDE.md`](dialogflow/SETUP_GUIDE.md) and [`dialogflow/deploy-cloudrun.sh`](dialogflow/deploy-cloudrun.sh) to deploy to **Google Cloud Run** and connect your **Dialogflow CX** agent in 5 minutes.
-
-## Running Evaluation & Tests from CLI
-
-```bash
-# Install pytest
-pip install -r requirements-dev.txt
-
-# Run full unit test suite
-python -m pytest tests/ -v
-
-# Run 30-question offline Retrieval + Router benchmark (instant & free)
-python -m src.evaluation
-
-# Run full 30-question live benchmark with Gemini (SQL With RAG vs Without RAG)
-python -m src.evaluation --live --provider gemini
-
-# Run full 30-question live benchmark with AWS Bedrock (Claude via Boto3)
-python -m src.evaluation --live --provider bedrock --region us-east-1
-```
-
-## Project Structure
-
-```
-N2SQL1/
-├── app.py                     # Streamlit UI (Chat, Documents & Evaluation tabs)
-├── .streamlit/config.toml     # Modern dark slate/indigo theme
-├── src/
-│   ├── __init__.py
-│   ├── bedrock.py             # AWS Bedrock Runtime client (Claude Converse API & Titan via boto3)
-│   ├── database.py            # Read-only SQLite execution, schema & upload validation
-│   ├── llm.py                 # Unified Gemini + AWS Bedrock generation (NL→SQL, summary)
-│   ├── router.py              # SQL / Document / Hybrid query router
-│   ├── evaluation.py          # 30-question benchmark runner (With vs Without RAG)
-│   ├── seed_db.py             # McDonald's survey CSV cleaner & SQLite seeder
-│   ├── seed_enterprise.py     # 10-table enterprise demo SQLite generator
-│   ├── seed_docs.py           # 8-page operations handbook PDF generator
-│   └── rag/
-│       ├── __init__.py
-│       ├── embeddings.py      # ChromaDB embeddings (Local, Gemini & AWS Bedrock Titan v2)
-│       ├── schema_rag.py      # ChromaDB table-level Schema RAG
-│       └── doc_rag.py         # PDF page extraction, chunking & ChromaDB Document RAG
-├── eval/
-│   └── benchmark_30.json      # 30 benchmark questions (15 SQL + 15 PDF)
-├── tests/
-│   ├── test_bedrock.py
-│   ├── test_database.py
-│   ├── test_llm.py
-│   ├── test_seed_db.py
-│   ├── test_schema_rag.py
-│   ├── test_doc_rag.py
-│   ├── test_router.py
-│   └── test_evaluation.py
-├── data/
-│   ├── mcdonalds.csv
-│   └── company_handbook.pdf
-├── requirements.txt
-├── requirements-dev.txt
-├── .env.example
-├── .gitignore
-└── README.md
-```
+- **Dialogflow webhook (`dialogflow-webhook/`):** Small Node.js Express webhook for Dialogflow ES/CX calling the Python API (`Dockerfile` at repo root builds the Python API).
+- **Streamlit prototype (`app.py`):** Earlier all-in-one Python UI (`streamlit run app.py`) with Chat, Documents, and Evaluation tabs.
+- **Switch demo dataset:** Set `N2SQL_DEMO=restaurant` (with `N2SQL_LOAD_DEMO=true`) to load the 10-table restaurant database instead of the default `pension.db`.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
