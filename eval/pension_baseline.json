@@ -1,0 +1,487 @@
+{
+  "timestamp": "2026-12-26T04:24:27.081423+00:00",
+  "dataset": "pension",
+  "mode": "full",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "embedding_mode": "local",
+  "schema_top_k": 3,
+  "doc_top_k": 3,
+  "total_questions": 15,
+  "sql_questions": 15,
+  "doc_questions": 0,
+  "summary": {
+    "router_accuracy_pct": 100.0,
+    "schema_table_recall_pct": 100.0,
+    "schema_exact_match_pct": 100.0,
+    "avg_prompt_token_savings_pct": 34.9,
+    "sql_accuracy_with_rag_pct": 100.0,
+    "sql_accuracy_without_rag_pct": 86.7,
+    "doc_page_hit_at_1_pct": null,
+    "doc_page_hit_at_k_pct": null,
+    "doc_mrr": null,
+    "doc_answer_accuracy_pct": null
+  },
+  "results": [
+    {
+      "id": "P01",
+      "category": "sql",
+      "difficulty": "easy",
+      "question": "How many customers live in each region?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "customers"
+      ],
+      "retrieved_tables": [
+        "customers",
+        "pension_plans",
+        "insurance_policies"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 479,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 33.8,
+      "reference_sql": "SELECT region, COUNT(*) AS customer_count FROM customers GROUP BY region ORDER BY customer_count DESC;",
+      "sql_with_rag": "SELECT region, COUNT(*) AS customer_count FROM customers GROUP BY region;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT region, COUNT(*) AS customer_count FROM customers GROUP BY region;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P02",
+      "category": "sql",
+      "difficulty": "easy",
+      "question": "How many pension plans are in each plan type?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "pension_plans"
+      ],
+      "retrieved_tables": [
+        "pension_plans",
+        "contributions",
+        "claims"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 458,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 36.7,
+      "reference_sql": "SELECT plan_type, COUNT(*) AS plan_count FROM pension_plans GROUP BY plan_type ORDER BY plan_count DESC;",
+      "sql_with_rag": "SELECT plan_type, COUNT(*) AS plan_count FROM pension_plans GROUP BY plan_type;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT plan_type, COUNT(*) AS total_plans FROM pension_plans GROUP BY plan_type;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P03",
+      "category": "sql",
+      "difficulty": "easy",
+      "question": "What is the average monthly premium in SEK for active insurance policies by policy type?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "insurance_policies"
+      ],
+      "retrieved_tables": [
+        "insurance_policies",
+        "claims",
+        "pension_plans"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 528,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 27.1,
+      "reference_sql": "SELECT policy_type, ROUND(AVG(monthly_premium_sek), 2) AS avg_premium_sek FROM insurance_policies WHERE status = 'Active' GROUP BY policy_type ORDER BY avg_premium_sek DESC;",
+      "sql_with_rag": "SELECT policy_type, AVG(monthly_premium_sek) AS average_monthly_premium FROM insurance_policies WHERE status = 'Active' GROUP BY policy_type;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT policy_type, AVG(monthly_premium_sek) AS average_monthly_premium FROM insurance_policies WHERE status = 'Active' GROUP BY policy_type;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P04",
+      "category": "sql",
+      "difficulty": "easy",
+      "question": "How many insurance claims have each claim status?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "claims"
+      ],
+      "retrieved_tables": [
+        "claims",
+        "insurance_policies",
+        "pension_plans"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 528,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 27.1,
+      "reference_sql": "SELECT status, COUNT(*) AS claim_count FROM claims GROUP BY status ORDER BY claim_count DESC;",
+      "sql_with_rag": "SELECT status, COUNT(*) AS claim_count FROM claims GROUP BY status;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT status, COUNT(*) AS total_claims FROM claims GROUP BY status;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P05",
+      "category": "sql",
+      "difficulty": "easy",
+      "question": "What is the total contribution amount in SEK for each contribution source?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "contributions"
+      ],
+      "retrieved_tables": [
+        "contributions",
+        "claims",
+        "insurance_policies"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 474,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 34.5,
+      "reference_sql": "SELECT source, ROUND(SUM(amount_sek), 2) AS total_amount_sek FROM contributions GROUP BY source ORDER BY total_amount_sek DESC;",
+      "sql_with_rag": "SELECT source, SUM(amount_sek) AS total_amount_sek FROM contributions GROUP BY source;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT source, SUM(amount_sek) AS total_amount_sek FROM contributions GROUP BY source;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P06",
+      "category": "sql",
+      "difficulty": "medium",
+      "question": "What is the total contribution amount in SEK for each calendar year?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "contributions"
+      ],
+      "retrieved_tables": [
+        "contributions",
+        "claims",
+        "insurance_policies"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 474,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 34.5,
+      "reference_sql": "SELECT substr(contribution_date, 1, 4) AS year, ROUND(SUM(amount_sek), 2) AS total_sek FROM contributions GROUP BY year ORDER BY year ASC;",
+      "sql_with_rag": "SELECT strftime('%Y', contribution_date) AS calendar_year, SUM(amount_sek) AS total_amount_sek FROM contributions GROUP BY strftime('%Y', contribution_date);",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT SUBSTR(contribution_date, 1, 4) AS calendar_year, SUM(amount_sek) AS total_contribution_sek FROM contributions GROUP BY calendar_year ORDER BY calendar_year;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P07",
+      "category": "sql",
+      "difficulty": "medium",
+      "question": "What is the total current pension balance in SEK for each customer region across active pension plans?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "customers",
+        "pension_plans"
+      ],
+      "retrieved_tables": [
+        "pension_plans",
+        "contributions",
+        "customers"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 410,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 43.4,
+      "reference_sql": "SELECT c.region, ROUND(SUM(p.current_balance_sek), 2) AS total_balance_sek FROM pension_plans p JOIN customers c ON p.customer_id = c.customer_id WHERE p.status = 'Active' GROUP BY c.region ORDER BY total_balance_sek DESC;",
+      "sql_with_rag": "SELECT c.region, SUM(p.current_balance_sek) AS total_balance_sek FROM customers c JOIN pension_plans p ON c.customer_id = p.customer_id WHERE p.status = 'Active' GROUP BY c.region;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT c.region, SUM(p.current_balance_sek) AS total_balance_sek FROM pension_plans p JOIN customers c ON p.customer_id = c.customer_id WHERE p.status = 'Active' GROUP BY c.region;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P08",
+      "category": "sql",
+      "difficulty": "medium",
+      "question": "What is the total approved claim payout in SEK for each insurance policy type across approved claims?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "claims",
+        "insurance_policies"
+      ],
+      "retrieved_tables": [
+        "claims",
+        "insurance_policies",
+        "pension_plans"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 528,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 27.1,
+      "reference_sql": "SELECT ip.policy_type, ROUND(SUM(cl.approved_amount_sek), 2) AS total_approved_sek FROM claims cl JOIN insurance_policies ip ON cl.policy_id = ip.policy_id WHERE cl.status = 'Approved' GROUP BY ip.policy_type ORDER BY total_approved_sek DESC;",
+      "sql_with_rag": "SELECT p.policy_type, SUM(c.approved_amount_sek) AS total_approved_payout FROM claims c JOIN insurance_policies p ON c.policy_id = p.policy_id WHERE c.status = 'Approved' GROUP BY p.policy_type;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT p.policy_type, SUM(c.approved_amount_sek) AS total_approved_payout FROM claims c JOIN insurance_policies p ON c.policy_id = p.policy_id WHERE c.status = 'Approved' GROUP BY p.policy_type;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P09",
+      "category": "sql",
+      "difficulty": "medium",
+      "question": "How many customers have more than one pension plan?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "pension_plans"
+      ],
+      "retrieved_tables": [
+        "pension_plans",
+        "customers",
+        "contributions"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 410,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 43.4,
+      "reference_sql": "SELECT COUNT(*) AS multi_plan_customers FROM (SELECT customer_id FROM pension_plans GROUP BY customer_id HAVING COUNT(*) > 1);",
+      "sql_with_rag": "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM pension_plans GROUP BY customer_id HAVING COUNT(plan_id) > 1);",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM pension_plans GROUP BY customer_id HAVING COUNT(plan_id) > 1);",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P10",
+      "category": "sql",
+      "difficulty": "medium",
+      "question": "What is the total contribution amount in SEK in 2025 for each pension plan type?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "contributions",
+        "pension_plans"
+      ],
+      "retrieved_tables": [
+        "contributions",
+        "claims",
+        "pension_plans"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 458,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 36.7,
+      "reference_sql": "SELECT p.plan_type, ROUND(SUM(ct.amount_sek), 2) AS total_2025_sek FROM contributions ct JOIN pension_plans p ON ct.plan_id = p.plan_id WHERE ct.contribution_date >= '2025-01-01' AND ct.contribution_date < '2026-01-01' GROUP BY p.plan_type ORDER BY total_2025_sek DESC;",
+      "sql_with_rag": "SELECT p.plan_type, SUM(c.amount_sek) AS total_amount_sek FROM contributions c JOIN pension_plans p ON c.plan_id = p.plan_id WHERE strftime('%Y', c.contribution_date) = '2025' GROUP BY p.plan_type;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT t1.plan_type, SUM(t2.amount_sek) AS total_contribution_sek FROM pension_plans AS t1 JOIN contributions AS t2 ON t1.plan_id = t2.plan_id WHERE strftime('%Y', t2.contribution_date) = '2025' GROUP BY t1.plan_type;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P11",
+      "category": "sql",
+      "difficulty": "hard",
+      "question": "Which 5 active pension plans had the lowest total contributions in SEK in 2025 (among plans that received at least one contribution in 2025)? Return plan_id and total_2025_sek.",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "pension_plans",
+        "contributions"
+      ],
+      "retrieved_tables": [
+        "contributions",
+        "pension_plans",
+        "insurance_policies"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 471,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 34.9,
+      "reference_sql": "SELECT p.plan_id, ROUND(SUM(ct.amount_sek), 2) AS total_2025_sek FROM pension_plans p JOIN contributions ct ON p.plan_id = ct.plan_id WHERE p.status = 'Active' AND ct.contribution_date >= '2025-01-01' AND ct.contribution_date < '2026-01-01' GROUP BY p.plan_id ORDER BY total_2025_sek ASC LIMIT 5;",
+      "sql_with_rag": "SELECT p.plan_id, SUM(c.amount_sek) AS total_2025_sek\nFROM pension_plans p\nJOIN contributions c ON p.plan_id = c.plan_id\nWHERE p.status = 'Active' AND c.contribution_date LIKE '2025%'\nGROUP BY p.plan_id\nHAVING COUNT(c.contribution_id) > 0\nORDER BY total_2025_sek ASC\nLIMIT 5;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT t1.plan_id, t1.total_2025_sek FROM (SELECT p.plan_id, SUM(c.amount_sek) AS total_2025_sek FROM pension_plans p JOIN contributions c ON p.plan_id = c.plan_id WHERE p.status = 'Active' AND strftime('%Y', c.contribution_date) = '2025' GROUP BY p.plan_id) AS t1 ORDER BY t1.total_2025_sek ASC LIMIT 5;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P12",
+      "category": "sql",
+      "difficulty": "hard",
+      "question": "Which 5 customers have the highest total approved claim payouts in SEK? Return customer_name and total_approved_sek.",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "customers",
+        "insurance_policies",
+        "claims"
+      ],
+      "retrieved_tables": [
+        "claims",
+        "customers",
+        "insurance_policies"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 482,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 33.4,
+      "reference_sql": "SELECT c.customer_name, ROUND(SUM(cl.approved_amount_sek), 2) AS total_approved_sek FROM claims cl JOIN insurance_policies ip ON cl.policy_id = ip.policy_id JOIN customers c ON ip.customer_id = c.customer_id WHERE cl.status = 'Approved' GROUP BY c.customer_id, c.customer_name ORDER BY total_approved_sek DESC LIMIT 5;",
+      "sql_with_rag": "SELECT c.customer_name, SUM(cl.approved_amount_sek) AS total_approved_sek FROM customers c JOIN insurance_policies p ON c.customer_id = p.customer_id JOIN claims cl ON p.policy_id = cl.policy_id WHERE cl.status = 'Approved' GROUP BY c.customer_id, c.customer_name ORDER BY total_approved_sek DESC LIMIT 5;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT c.customer_name, SUM(cl.approved_amount_sek) AS total_approved_sek FROM customers c JOIN insurance_policies p ON c.customer_id = p.customer_id JOIN claims cl ON p.policy_id = cl.policy_id WHERE cl.status = 'Approved' GROUP BY c.customer_id, c.customer_name ORDER BY total_approved_sek DESC LIMIT 5;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P13",
+      "category": "sql",
+      "difficulty": "hard",
+      "question": "How many customers have at least one active insurance policy and zero claims across all of their policies?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "customers",
+        "insurance_policies",
+        "claims"
+      ],
+      "retrieved_tables": [
+        "insurance_policies",
+        "claims",
+        "customers"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 482,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 33.4,
+      "reference_sql": "SELECT COUNT(DISTINCT ip.customer_id) AS claim_free_active_customers FROM insurance_policies ip WHERE ip.status = 'Active' AND ip.customer_id NOT IN (SELECT DISTINCT ip2.customer_id FROM insurance_policies ip2 JOIN claims cl ON ip2.policy_id = cl.policy_id);",
+      "sql_with_rag": "SELECT COUNT(DISTINCT c.customer_id) AS total_customers FROM customers c JOIN insurance_policies p ON c.customer_id = p.customer_id WHERE p.status = 'Active' AND c.customer_id NOT IN (SELECT p2.customer_id FROM insurance_policies p2 JOIN claims cl ON p2.policy_id = cl.policy_id);",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "ERROR: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+      "sql_without_rag_correct": false,
+      "sql_without_rag_error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": "P14",
+      "category": "sql",
+      "difficulty": "hard",
+      "question": "For decided claims (status Approved or Rejected), what is the average number of days between claim_date and decision_date for each claim type?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "claims"
+      ],
+      "retrieved_tables": [
+        "claims",
+        "insurance_policies",
+        "contributions"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 474,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 34.5,
+      "reference_sql": "SELECT claim_type, ROUND(AVG(julianday(decision_date) - julianday(claim_date)), 2) AS avg_decision_days FROM claims WHERE status IN ('Approved', 'Rejected') AND decision_date IS NOT NULL GROUP BY claim_type ORDER BY avg_decision_days DESC;",
+      "sql_with_rag": "SELECT claim_type, AVG(julianday(decision_date) - julianday(claim_date)) AS avg_days_to_decision FROM claims WHERE status IN ('Approved', 'Rejected') AND decision_date IS NOT NULL AND claim_date IS NOT NULL GROUP BY claim_type;",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT claim_type, AVG(CAST(JULIANDAY(decision_date) - JULIANDAY(claim_date) AS REAL)) AS avg_days_to_decision FROM claims WHERE status IN ('Approved', 'Rejected') GROUP BY claim_type;",
+      "sql_without_rag_correct": true,
+      "sql_without_rag_error": null
+    },
+    {
+      "id": "P15",
+      "category": "sql",
+      "difficulty": "hard",
+      "question": "Among customers whose employment_status is Employed and who have an Active Occupational pension plan, what is the average total 2025 contribution in SEK per customer (counting customers with no 2025 contributions as 0)?",
+      "expected_route": "sql",
+      "predicted_route": "sql",
+      "route_correct": true,
+      "route_method": "forced",
+      "expected_tables": [
+        "customers",
+        "pension_plans",
+        "contributions"
+      ],
+      "retrieved_tables": [
+        "contributions",
+        "customers",
+        "pension_plans"
+      ],
+      "table_recall": 1.0,
+      "all_expected_tables_found": true,
+      "rag_prompt_tokens": 410,
+      "full_prompt_tokens": 724,
+      "token_savings_pct": 43.4,
+      "reference_sql": "WITH per_customer AS (SELECT c.customer_id, COALESCE(SUM(ct.amount_sek), 0) AS total_2025_sek FROM customers c JOIN pension_plans p ON c.customer_id = p.customer_id LEFT JOIN contributions ct ON p.plan_id = ct.plan_id AND ct.contribution_date >= '2025-01-01' AND ct.contribution_date < '2026-01-01' WHERE c.employment_status = 'Employed' AND p.plan_type = 'Occupational' AND p.status = 'Active' GROUP BY c.customer_id) SELECT ROUND(AVG(total_2025_sek), 2) AS avg_2025_contrib_sek FROM per_customer;",
+      "sql_with_rag": "SELECT AVG(COALESCE(c_2025.total_2025, 0.0)) AS avg_2025_contribution\nFROM customers AS cust\nJOIN pension_plans AS pp ON cust.customer_id = pp.customer_id\nLEFT JOIN (\n    SELECT plan_id, SUM(amount_sek) AS total_2025\n    FROM contributions\n    WHERE contribution_date LIKE '2025-%'\n    GROUP BY plan_id\n) AS c_2025 ON pp.plan_id = c_2025.plan_id\nWHERE cust.employment_status = 'Employed'\n  AND pp.plan_type = 'Occupational'\n  AND pp.status = 'Active';",
+      "sql_with_rag_correct": true,
+      "sql_with_rag_error": null,
+      "sql_without_rag": "SELECT AVG(COALESCE(c_2025.total_contributions, 0.0)) AS avg_2025_contribution\nFROM (\n    SELECT DISTINCT cust.customer_id\n    FROM customers cust\n    JOIN pension_plans pp ON cust.customer_id = pp.customer_id\n    WHERE cust.employment_status = 'Employed'\n      AND pp.plan_type = 'Occupational'\n      AND pp.status = 'Active'\n) target_cust\nLEFT JOIN (\n    SELECT pp.customer_id, SUM(c.amount_sek) AS total_contributions\n    FROM pension_plans pp\n    JOIN contributions c ON pp.plan_id = c.plan_id\n    WHERE strftime('%Y', c.contribution_date) = '2025'\n    GROUP BY pp.customer_id\n) c_2025 ON target_cust.customer_id = c_2025.customer_id;",
+      "sql_without_rag_correct": false,
+      "sql_without_rag_error": null
+    }
+  ]
+}
