@@ -1,0 +1,94 @@
+<section class="upload-panel" aria-label="Data sources">
+  <div class="upload-row">
+    <div class="source-pills">
+      @if (state.statusLoading()) {
+        <span class="pill pill-muted" role="status">Checking data sources...</span>
+      } @else {
+        @if (state.status(); as s) {
+          @if (s.database) {
+            <span class="pill pill-sql">
+              <span>SQL · {{ s.database }} ({{ s.tables.length }} {{ s.tables.length === 1 ? 'table' : 'tables' }})</span>
+              <button
+                type="button"
+                class="pill-remove"
+                [attr.aria-label]="'Remove database ' + s.database"
+                title="Remove database"
+                (click)="removeDatabase()"
+              >
+                ×
+              </button>
+            </span>
+          } @else {
+            <span class="pill pill-muted">No database loaded</span>
+          }
+
+          @if (s.documents.length > 0) {
+            @for (doc of s.documents; track doc.source) {
+              <span class="pill pill-doc">
+                <span>PDF · {{ doc.source }} ({{ doc.page_count }}p)</span>
+                <button
+                  type="button"
+                  class="pill-remove"
+                  [attr.aria-label]="'Remove PDF ' + doc.source"
+                  title="Remove PDF"
+                  (click)="removePdf(doc.source)"
+                >
+                  ×
+                </button>
+              </span>
+            }
+          } @else {
+            <span class="pill pill-muted">No PDFs loaded</span>
+          }
+        } @else if (state.statusError()) {
+          <span class="pill pill-err" role="alert">{{ state.statusError() }}</span>
+        }
+      }
+    </div>
+
+    <div class="upload-actions">
+      <button
+        type="button"
+        class="btn-outline"
+        [disabled]="uploadingDb()"
+        (click)="triggerDbPicker()"
+      >
+        {{ uploadingDb() ? 'Uploading DB...' : 'Upload CSV / SQLite' }}
+      </button>
+      <input
+        #dbFileInput
+        type="file"
+        accept=".csv,.db,.sqlite,.sqlite3"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        (change)="onDatabaseSelected($event)"
+      />
+
+      <button
+        type="button"
+        class="btn-outline"
+        [disabled]="uploadingPdf()"
+        (click)="triggerPdfPicker()"
+      >
+        {{ uploadingPdf() ? 'Indexing PDF...' : 'Upload PDF' }}
+      </button>
+      <input
+        #pdfFileInput
+        type="file"
+        accept=".pdf"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        (change)="onPdfSelected($event)"
+      />
+    </div>
+  </div>
+
+  @if (notice()) {
+    <p class="notice-ok" role="status">{{ notice() }}</p>
+  }
+  @if (noticeError()) {
+    <p class="notice-err" role="alert">{{ noticeError() }}</p>
+  }
+</section>

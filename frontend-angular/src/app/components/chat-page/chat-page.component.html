@@ -1,0 +1,250 @@
+<div class="chat-page">
+  <app-upload-panel />
+
+  <div class="toolbar">
+    <div class="mode-group">
+      <label for="routing-mode" class="toolbar-label">Mode</label>
+      <select
+        id="routing-mode"
+        class="select-input"
+        [ngModel]="state.mode()"
+        (ngModelChange)="onModeChange($event)"
+      >
+        <option value="auto">Auto (Router)</option>
+        <option value="sql">SQL only</option>
+        <option value="document">PDF document only</option>
+        <option value="hybrid">Hybrid (SQL + PDF)</option>
+      </select>
+    </div>
+
+    <button
+      type="button"
+      class="btn-ghost"
+      [disabled]="state.messages().length === 0 || state.loading()"
+      (click)="clearChat()"
+    >
+      Clear chat
+    </button>
+  </div>
+
+  <section class="messages" role="log" aria-live="polite" aria-label="Chat conversation">
+    @if (state.messages().length === 0 && !state.loading()) {
+      <div class="empty-state">
+        <h2>Ask a question about your data</h2>
+        <p>Questions go through the .NET API to the SQL and PDF assistant, and each answer is saved to History.</p>
+        <div class="sample-list">
+          @for (sample of sampleQuestions; track sample) {
+            <button
+              type="button"
+              class="sample-chip"
+              (click)="useSampleQuestion(sample)"
+            >
+              {{ sample }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    @for (msg of state.messages(); track msg.id) {
+      <article class="msg" [class.msg-user]="msg.role === 'user'" [class.msg-bot]="msg.role === 'assistant'">
+        @if (msg.role === 'user') {
+          <div class="bubble user-bubble">{{ msg.text }}</div>
+        } @else {
+          <div class="bubble bot-bubble">
+            @if (msg.route) {
+              <div class="meta-row">
+                <span
+                  class="badge"
+                  [class.badge-sql]="msg.route === 'sql'"
+                  [class.badge-doc]="msg.route === 'document'"
+                  [class.badge-hybrid]="msg.route === 'hybrid'"
+                >
+                  {{ msg.route | uppercase }}
+                  @if (msg.confidence !== undefined) {
+                    · {{ formatPercent(msg.confidence) }}%
+                  }
+                </span>
+                @if (msg.tablesUsed?.length) {
+                  <span class="badge badge-muted">
+                    Tables: {{ msg.tablesUsed?.join(', ') }}
+                  </span>
+                }
+              </div>
+            }
+
+            @if (msg.error) {
+              <div class="error-box" role="alert">
+                <strong>Could not answer this question:</strong> {{ msg.error }}
+              </div>
+            } @else {
+              <div class="answer-text">{{ msg.text }}</div>
+
+              @if (msg.sql) {
+                <details class="drawer" open>
+                  <summary>Generated SQL</summary>
+                  <pre class="sql-code"><code>{{ msg.sql }}</code></pre>
+                </details>
+              }
+
+              @if (msg.rows && msg.rows.length > 0 && msg.columns && msg.columns.length > 0) {
+                <div class="table-wrap" tabindex="0" aria-label="Query results table">
+                  <table>
+                    <thead>
+                      <tr>
+                        @for (col of msg.columns; track col) {
+                          <th scope="col">{{ col }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of msg.rows; track $index) {
+                        <tr>
+                          @for (col of msg.columns; track col) {
+                            <td>{{ formatCell(row[col]) }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="row-count">
+                  Returned {{ msg.rowCount ?? msg.rows.length }} {{ (msg.rowCount ?? msg.rows.length) === 1 ? 'row' : 'rows' }}
+                </div>
+              }
+
+              @if (msg.citations && msg.citations.length > 0) {
+                <details class="drawer">
+                  <summary>
+                    Document sources ({{ msg.citations.length }})
+                  </summary>
+                  @for (c of msg.citations; track $index) {
+                    <div class="citation">
+                      <div class="citation-head">
+                        {{ c.source }} · Page {{ c.page }} · {{ formatPercent(c.score) }}% match
+                      </div>
+                      <div class="citation-body">{{ c.text }}</div>
+                    </div>
+                  }
+                </details>
+              }
+
+              @if (canRate(msg)) {
+                <div class="feedback-bar" aria-label="Rate this answer">
+                  <div class="feedback-controls">
+                    <span class="feedback-prompt">Was this helpful?</span>
+                    <button
+                      type="button"
+                      class="btn-rate btn-correct"
+                      [class.selected]="msg.feedback === 'correct'"
+                      [attr.aria-pressed]="msg.feedback === 'correct'"
+                      [disabled]="msg.feedbackSaving"
+                      (click)="markCorrect(msg)"
+                    >
+                      Correct
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-rate btn-wrong"
+                      [class.selected]="msg.feedback === 'wrong'"
+                      [attr.aria-pressed]="msg.feedback === 'wrong'"
+                      [attr.aria-expanded]="wrongPickerMessageId() === msg.id"
+                      [disabled]="msg.feedbackSaving"
+                      (click)="openWrongPicker(msg)"
+                    >
+                      Wrong
+                    </button>
+
+                    @if (msg.feedbackSaving) {
+                      <span class="feedback-status" role="status">Saving...</span>
+                    } @else if (msg.feedback === 'correct') {
+                      <span class="feedback-saved saved-correct" role="status">Saved: Correct</span>
+                    } @else if (msg.feedback === 'wrong') {
+                      <span class="feedback-saved saved-wrong" role="status">
+                        Saved: Wrong{{ msg.feedbackReason ? ' (' + reasonLabel(msg.feedbackReason) + ')' : '' }}
+                      </span>
+                    }
+                  </div>
+
+                  @if (wrongPickerMessageId() === msg.id) {
+                    <div
+                      class="reason-panel"
+                      role="group"
+                      aria-label="Choose a reason why this answer was wrong"
+                      (keydown.escape)="closeWrongPicker()"
+                    >
+                      <p class="reason-title">What went wrong? (optional)</p>
+                      <div class="reason-list">
+                        @for (opt of reasonOptions; track opt.value) {
+                          <button
+                            type="button"
+                            class="reason-chip"
+                            [class.active]="selectedReason() === opt.value"
+                            [attr.aria-pressed]="selectedReason() === opt.value"
+                            (click)="selectReason(opt.value)"
+                          >
+                            {{ opt.label }}
+                          </button>
+                        }
+                      </div>
+                      <div class="reason-actions">
+                        <button
+                          type="button"
+                          class="btn-submit-wrong"
+                          [disabled]="msg.feedbackSaving"
+                          (click)="submitWrongFeedback(msg)"
+                        >
+                          Save feedback
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-ghost-sm"
+                          (click)="closeWrongPicker()"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  }
+
+                  @if (msg.feedbackError) {
+                    <p class="feedback-error" role="alert">{{ msg.feedbackError }}</p>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      </article>
+    }
+
+    @if (state.loading()) {
+      <div class="msg msg-bot" role="status" aria-label="Loading answer">
+        <div class="bubble bot-bubble loading-bubble">Thinking...</div>
+      </div>
+    }
+  </section>
+
+  <form class="composer" (ngSubmit)="sendMessage()">
+    <label for="chat-question" class="sr-only">Ask a question</label>
+    <input
+      id="chat-question"
+      name="question"
+      type="text"
+      class="composer-input"
+      maxlength="2000"
+      [ngModel]="state.draftQuestion()"
+      (ngModelChange)="onQuestionChange($event)"
+      placeholder="Ask about your database or PDFs..."
+      [disabled]="state.loading()"
+      autocomplete="off"
+    />
+    <button
+      type="submit"
+      class="btn-primary"
+      [disabled]="state.loading() || !state.draftQuestion().trim()"
+    >
+      {{ state.loading() ? 'Sending...' : 'Send' }}
+    </button>
+  </form>
+</div>
