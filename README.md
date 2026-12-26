@@ -95,7 +95,7 @@ N2SQL splits its work across three main services so the browser never touches AI
 
 **What happens step by step when you ask a question:**
 
-1. You type a question in Angular (`/chat`) and click **Ask**. Angular sends `POST /api/chat` to the `.NET API`.
+1. You type a question in Angular (`/chat`) and click **Send**. Angular sends `POST /api/chat` to the `.NET API`.
 2. The `.NET API` checks that the question is between `1` and `2,000` characters, starts a timer, and forwards the request to the Python API (`POST /api/query`) using one typed `HttpClient` with a 60-second timeout.
 3. The Python **Router** checks what data is loaded (SQLite tables, uploaded PDFs, or both) and picks `sql`, `document`, or `hybrid`.
 4. **If `sql`:** Schema RAG searches ChromaDB for the top matching tables, asks Gemini (or optional AWS Bedrock) for a read-only SQL query, checks it through the safety validator, runs it against the read-only SQLite database, and asks the AI for a short plain-English explanation.
