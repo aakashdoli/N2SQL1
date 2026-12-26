@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using N2Sql.Api.Services;
@@ -31,12 +32,16 @@ public class FakePythonHandler : HttpMessageHandler
 }
 
 /// <summary>
-/// Spins up the real ASP.NET Core pipeline in memory with a fake Python backend.
+/// Spins up the real ASP.NET Core pipeline in memory with a fake Python backend
+/// and a fresh temporary SQLite database per test.
 /// </summary>
 public class TestApiFactory : WebApplicationFactory<Program>
 {
     private readonly FakePythonHandler _handler;
     private readonly long? _maxFileSizeBytes;
+    private readonly string _dbPath = Path.Combine(
+        Path.GetTempPath(),
+        $"n2sql-test-{Guid.NewGuid():N}.db");
 
     public TestApiFactory(FakePythonHandler handler, long? maxFileSizeBytes = null)
     {
@@ -50,6 +55,7 @@ public class TestApiFactory : WebApplicationFactory<Program>
         {
             var overrides = new Dictionary<string, string?>
             {
+                ["ConnectionStrings:HistoryDb"] = $"Data Source={_dbPath}",
                 ["PythonApi:BaseUrl"] = "http://fake-python.local",
                 ["PythonApi:TimeoutSeconds"] = "5",
                 ["Cors:AllowedOrigins:0"] = "http://localhost:4200"
@@ -66,5 +72,34 @@ public class TestApiFactory : WebApplicationFactory<Program>
             services.AddHttpClient<PythonAiClient>()
                 .ConfigurePrimaryHttpMessageHandler(() => _handler);
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (!disposing)
+        {
+            return;
+        }
+
+        SqliteConnection.ClearAllPools();
+        TryDelete(_dbPath);
+        TryDelete(_dbPath + "-shm");
+        TryDelete(_dbPath + "-wal");
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // Ignore cleanup lock races in temp directory
+        }
     }
 }

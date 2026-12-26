@@ -22,9 +22,14 @@ node_modules/
 frontend-angular/dist/
 frontend-angular/.angular/
 
-# .NET build artifacts
+# .NET build artifacts & SQLite history database
 backend-dotnet/**/bin/
 backend-dotnet/**/obj/
+backend-dotnet/**/*.db
+backend-dotnet/**/*.db-shm
+backend-dotnet/**/*.db-wal
+*.db-shm
+*.db-wal
 
 # OS / editor artifacts
 .DS_Store
