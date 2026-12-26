@@ -1,5 +1,30 @@
 export type RoutingMode = 'auto' | 'sql' | 'document' | 'hybrid';
-export type ProviderType = 'gemini' | 'bedrock';
+export type FeedbackRating = 'correct' | 'wrong';
+export type FeedbackReason =
+  | 'wrong_sql'
+  | 'wrong_answer'
+  | 'wrong_source'
+  | 'incomplete'
+  | 'other';
+
+export interface FeedbackReasonOption {
+  value: FeedbackReason;
+  label: string;
+}
+
+export const FEEDBACK_REASON_OPTIONS: readonly FeedbackReasonOption[] = [
+  { value: 'wrong_sql', label: 'Wrong SQL' },
+  { value: 'wrong_answer', label: 'Wrong answer' },
+  { value: 'wrong_source', label: 'Wrong source' },
+  { value: 'incomplete', label: 'Incomplete' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+export function formatFeedbackReason(reason: string | null | undefined): string {
+  if (!reason) return '';
+  const match = FEEDBACK_REASON_OPTIONS.find((opt) => opt.value === reason);
+  return match ? match.label : reason.replace(/_/g, ' ');
+}
 
 export interface Citation {
   source: string;
@@ -8,14 +33,12 @@ export interface Citation {
   text: string;
 }
 
-export interface QueryRequestPayload {
+export interface ChatRequestPayload {
   question: string;
   mode: RoutingMode;
-  provider: ProviderType;
-  api_key?: string;
 }
 
-export interface QueryResponse {
+export interface ChatResponse {
   route: 'sql' | 'document' | 'hybrid';
   confidence: number;
   reason: string;
@@ -27,6 +50,7 @@ export interface QueryResponse {
   tables_used: string[];
   token_savings_pct?: number | null;
   citations: Citation[];
+  historyId?: number | null;
 }
 
 export interface IndexedDocSummary {
@@ -40,6 +64,42 @@ export interface BackendStatus {
   database: string | null;
   tables: string[];
   documents: IndexedDocSummary[];
+}
+
+export interface FeedbackPayload {
+  rating: FeedbackRating;
+  reason?: FeedbackReason | null;
+}
+
+export interface HistoryItem {
+  id: number;
+  createdAtUtc: string;
+  question: string;
+  route: string;
+  generatedSql: string | null;
+  succeeded: boolean;
+  responseTimeMs: number;
+  feedback: FeedbackRating | null;
+  feedbackReason: FeedbackReason | null;
+  feedbackAtUtc: string | null;
+}
+
+export interface HistoryPageResponse {
+  items: HistoryItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface HistorySummaryResponse {
+  totalQuestions: number;
+  successfulQuestions: number;
+  failedQuestions: number;
+  feedbackCount: number;
+  percentCorrect: number | null;
+  percentCorrectDisplay: string;
+  medianResponseTimeMs: number | null;
 }
 
 export interface ChatMessage {
@@ -56,4 +116,9 @@ export interface ChatMessage {
   tokenSavingsPct?: number | null;
   citations?: Citation[];
   error?: string;
+  historyId?: number | null;
+  feedback?: FeedbackRating | null;
+  feedbackReason?: FeedbackReason | null;
+  feedbackSaving?: boolean;
+  feedbackError?: string | null;
 }
