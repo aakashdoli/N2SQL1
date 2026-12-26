@@ -1,0 +1,60 @@
+services:
+  python-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8001"
+      N2SQL_LOAD_DEMO: "true"
+      N2SQL_DEMO: "pension"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  dotnet-api:
+    build:
+      context: ./backend-dotnet
+      dockerfile: Dockerfile
+    ports:
+      - "5050:5050"
+    environment:
+      PythonApi__BaseUrl: "http://python-api:8001"
+      PythonApi__TimeoutSeconds: "60"
+      ConnectionStrings__HistoryDb: "Data Source=/data/history.db"
+      Cors__AllowedOrigins__0: "http://localhost:4200"
+    volumes:
+      - history-data:/data
+    depends_on:
+      python-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5050/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  angular-web:
+    build:
+      context: ./frontend-angular
+      dockerfile: Dockerfile
+    ports:
+      - "4200:8080"
+    depends_on:
+      dotnet-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  history-data:

@@ -80,18 +80,25 @@ class _AdaptivePacer:
                     tok in msg_lower
                     for tok in ("429", "resource_exhausted", "rate limit", "throttl", "too many requests")
                 )
-                if not is_rate_limit or attempt == max_retries:
+                is_transient_503 = any(
+                    tok in msg_lower
+                    for tok in ("503", "unavailable", "high demand", "overloaded", "service unavailable")
+                )
+                if (not is_rate_limit and not is_transient_503) or attempt == max_retries:
                     raise
 
                 # Parse exact server-requested retry delay if present (e.g., "Please retry in 32.06s")
                 match = _RETRY_DELAY_RE.search(msg)
                 if match:
                     wait_sec = float(match.group(1) or match.group(2)) + 2.0
+                elif is_transient_503:
+                    wait_sec = min(30.0, 3.0 * (2**attempt))
                 else:
                     wait_sec = min(65.0, 6.0 * (2**attempt))
 
                 # Once throttled on a free-tier key, pace future calls to ~14 RPM
-                self.pacing_delay = max(self.pacing_delay, 4.3)
+                if is_rate_limit:
+                    self.pacing_delay = max(self.pacing_delay, 4.3)
                 time.sleep(min(wait_sec, 70.0))
         raise RuntimeError("Unreachable retry state")
 

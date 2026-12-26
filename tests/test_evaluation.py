@@ -1,8 +1,10 @@
 """Tests for the 30-question RAG evaluation benchmark suite."""
 
 import pandas as pd
+import pytest
 
 from src.evaluation import (
+    _AdaptivePacer,
     dataframes_equivalent,
     load_benchmark_questions,
     run_evaluation,
@@ -49,3 +51,37 @@ def test_offline_30_question_evaluation_runs_end_to_end(tmp_path):
     assert summary["doc_page_hit_at_1_pct"] >= 90.0
     assert summary["doc_page_hit_at_k_pct"] >= 95.0
     assert summary["sql_accuracy_with_rag_pct"] is None
+
+
+def test_adaptive_pacer_retries_503_and_stops_at_limit(monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr("src.evaluation.time.sleep", lambda s: sleeps.append(s))
+
+    # Succeeds after two transient 503 errors
+    pacer = _AdaptivePacer()
+    attempts = {"count": 0}
+
+    def flaky_call():
+        attempts["count"] += 1
+        if attempts["count"] < 3:
+            raise RuntimeError("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return "SELECT 1;"
+
+    assert pacer.run(flaky_call, max_retries=3) == "SELECT 1;"
+    assert attempts["count"] == 3
+    assert len(sleeps) == 2
+
+    # Stops once max_retries is reached
+    sleeps.clear()
+    always_503_calls = {"count": 0}
+
+    def always_unavailable():
+        always_503_calls["count"] += 1
+        raise RuntimeError("503 UNAVAILABLE")
+
+    with pytest.raises(RuntimeError, match="503 UNAVAILABLE"):
+        pacer.run(always_unavailable, max_retries=2)
+
+    assert always_503_calls["count"] == 3  # 1 initial + 2 retries
+    assert len(sleeps) == 2
+
